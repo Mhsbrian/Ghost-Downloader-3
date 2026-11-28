@@ -1,5 +1,5 @@
-name: Bug 报告
-description: 提交 Bug 报告
+name: Bug Report
+description: Submit a bug report
 title: "[Bug] "
 labels:
   - "🐛Bug"
@@ -7,80 +7,80 @@ body:
 - type: markdown
   attributes:
     value: |
-      请用自己的话写清现象、复现步骤和原始日志，**不要用 AI 代写 Issue，也不要贴 AI 根因分析或修复建议**，仅允许纯翻译。包含 AI 代写或分析的 Issue 可能会被直接关闭。
+      Describe what happened in your own words with steps and raw logs. **Do not use AI to write this issue or paste AI root cause analyses or fix suggestions**; direct translation only. Violating issues may be closed directly.
 
 - type: checkboxes
   id: no-duplicate
   attributes:
-    label: 检查清单
+    label: Checklist
     options:
-      - label: 我已搜索现有 Issue，确认没有重复
+      - label: I have searched existing issues and confirmed this is not a duplicate
         required: true
-      - label: 本 Issue 未使用 AI 代写，也不包含 AI 根因分析或修复建议
+      - label: This issue is written by me without AI-generated text, analysis, or fix suggestions
         required: true
 
 - type: textarea
   id: description
   attributes:
-    label: 描述
-    description: 简述你做了什么、看到了什么现象，不要贴代码分析或修复建议
+    label: Description
+    description: What you did and what happened, no code analysis or fix suggestions
   validations:
     required: true
 
 - type: textarea
   id: repro-steps
   attributes:
-    label: 复现步骤
+    label: Steps to reproduce
     render: markdown
     placeholder: |
-      1. 打开应用
-      2. 进入 '...'
-      3. 点击 '...'
-      4. 出现问题
+      1. Open the app
+      2. Go to '...'
+      3. Click '...'
+      4. Issue appears
   validations:
     required: true
 
 - type: input
   id: source-url
   attributes:
-    label: 复现源链接
-    description: 触发此问题的下载链接，与链接无关填 N/A
-    placeholder: "https://example.com/file.zip 或 N/A"
+    label: Source URL
+    description: The download link that triggered this issue. Enter N/A if not link-related
+    placeholder: "https://example.com/file.zip or N/A"
   validations:
     required: true
 
 - type: textarea
   id: expected-behavior
   attributes:
-    label: 预期行为
+    label: Expected behavior
     render: markdown
 
 - type: textarea
   id: screenshots
   attributes:
-    label: 截图
+    label: Screenshots
 
 - type: input
   id: gd-version
   attributes:
-    label: Ghost Downloader 版本
-    placeholder: "例: v4.2.6"
+    label: Ghost Downloader version
+    placeholder: "e.g. v4.2.6"
   validations:
     required: true
 
 - type: input
   id: extension-version
   attributes:
-    label: 浏览器扩展版本
-    description: 与扩展无关填 N/A
-    placeholder: "例: 1.2.0 或 N/A"
+    label: Browser extension version
+    description: Enter N/A if not extension-related
+    placeholder: "e.g. 1.2.0 or N/A"
   validations:
     required: true
 
 - type: dropdown
   id: os
   attributes:
-    label: 操作系统
+    label: Operating system
     options:
       - Windows 10
       - Windows 11
@@ -93,23 +93,23 @@ body:
 - type: input
   id: os-detail
   attributes:
-    label: 系统版本详情
-    description: Windows 请运行 winver，Linux 请附带 glibc 版本（运行 ldd --version），Android 请注明版本、设备和 ROM 名称
-    placeholder: "例: 24H2 Build 26200 / macOS 15.1 / Fedora 44 glibc 2.41 / Android 16 OPPO Find X8s ColorOS 16"
+    label: OS version details
+    description: Windows run winver, Linux include glibc version (run ldd --version), Android include version, device and ROM name
+    placeholder: "e.g. 24H2 Build 26200 / macOS 15.1 / Fedora 44 glibc 2.41 / Android 16 OPPO Find X8s ColorOS 16"
   validations:
     required: true
 
 - type: textarea
   id: log-info
   attributes:
-    label: 日志
-    description: 粘贴报错内容，或 设置→关于→提供反馈→查看日志 后上传 GhostDownloader.log
+    label: Logs
+    description: Paste the error message, or go to Settings → About → Feedback → View logs and upload GhostDownloader.log
   validations:
     required: true
 
 - type: textarea
   id: additional-context
   attributes:
-    label: 备注
-    description: 其他有助于复现的信息，不要贴 AI 分析
+    label: Additional context
+    description: Other factual context for reproduction, no AI analysis
     render: markdown

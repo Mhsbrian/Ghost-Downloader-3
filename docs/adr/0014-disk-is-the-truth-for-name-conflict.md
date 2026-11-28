@@ -1,21 +1,18 @@
-# Name Conflict 以磁盘为准，Placeholder 在加入时占住
+# Name Conflict is decided by the disk; the Placeholder is claimed at add time
 
-`TaskService.add` 让 Task 用 `O_EXCL` 为它将产出的每个最终路径（成品和 Side File）创建 Placeholder，失败即 Name Conflict；
-路径是否被占用只看磁盘，Task Record 只用来识别占用者是不是未完成的 Task。Task 从加入到被移除一直持有 Placeholder，Task Run 不改 Name。
-这样"路径是否被占用"只有一个事实来源，#781（文件已删仍加 `(1)`）和 #658（同批任务互相覆盖）由同一条规则解决，
-Windows/macOS 大小写不敏感和多实例并发也由文件系统原子保证。
+`TaskService.add` has the Task create a Placeholder with `O_EXCL` for every final path it will produce (the output and its Side Files); a failure is a Name Conflict.
+Whether a path is taken is decided by the disk alone. Task Records are used only to tell whether the occupant is an unfinished Task. A Task holds its Placeholders from the moment it is added until it is removed, and a Task Run never changes the Name.
+This gives "is the path taken" a single source of truth. #781 (a `(1)` suffix still added after the file was deleted) and #658 (tasks in the same batch overwriting each other) are fixed by the same rule, and case-insensitive file systems on Windows/macOS and concurrent instances are covered by the file system's atomicity.
 
 ## Considered Options
 
-- **查 store 中其他 Task 的 `outputPath` + 磁盘**（`2652bb6` 至本 ADR 前的做法）：记录与磁盘两个事实来源，
-  文件被删后记录仍占着路径，即 #781；字符串比较对大小写不敏感的文件系统失效。
-- **各 pack 在 Task Run 中自己占位**（`e64c411`，后在 `d65b373` 删除）：各 pack 创建文件的时机不统一，
-  WAITING 与链式任务合并前存在窗口期，同名任务看不到占用。
-- **Task 声明 `claimedPaths()` 由 TaskService 逐个查**：yt-dlp 在提取前不知道格式，接口近乎等于实现，浅模块。
+- **Check the `outputPath` of other Tasks in the store, plus the disk** (the approach from `2652bb6` until this ADR): records and disk are two sources of truth. After a file is deleted the record still holds the path, which is #781; and string comparison fails on case-insensitive file systems.
+- **Each pack claims its path during the Task Run** (`e64c411`, later removed in `d65b373`): packs create files at different moments, and there is a window while a task is WAITING or before chained tasks are merged in which a task with the same name cannot see the claim.
+- **A Task declares `claimedPaths()` and TaskService checks each one**: yt-dlp does not know the format before extraction, so the interface is almost the same as the implementation. A shallow module.
 
 ## Consequences
 
-- 排队中的 Task 在 Output Folder 中表现为 0 字节文件或空文件夹。
-- 新 Task 取得某路径时，占用该路径的旧 Task Record 被 Replace（只移除记录）。
-- 覆盖经注入的 `deleteRecoverably`（桌面为 `QFile.moveToTrash`）移到回收站；移不了则退回保留两者，不静默永久删除。
-- goed2kd 放行目标路径上的 0 字节文件以接管 Placeholder；协议版本不变，以兼容安装 latest goed2kd 的旧版 GD。
+- A queued Task appears in the Output Folder as a 0-byte file or an empty folder.
+- When a new Task takes a path, the old Task Record holding that path is Replaced (only the record is removed).
+- Overwrite moves the old file to the trash through the injected `deleteRecoverably` (`QFile.moveToTrash` on desktop); if that fails it falls back to keep-both and never deletes permanently in silence.
+- goed2kd lets a 0-byte file at the target path through so that it can take over the Placeholder. The protocol version is unchanged, to stay compatible with older GD versions that install the latest goed2kd.

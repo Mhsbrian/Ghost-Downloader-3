@@ -1,20 +1,18 @@
-# 未完成的数据放在最终路径旁的 `{p}.ghd`
+# Unfinished data lives in `{p}.ghd` beside the final path
 
-Step 原地写入它的最终路径 `p`（Placeholder 本身），`p` 的未完成数据放在同级的 `{p}.ghd`：
-只需进度记录时是文件（HTTP、FTP），还有中间文件时是文件夹（合并前的音视频、m3u8 分片），同一个 Task 中两者不同时出现。
-基类只知道这一条规则：创建 Placeholder 时删除旁边残留的 `{p}.ghd`；Task 完成后删除成品的 `{p}.ghd`（进度记录由写它的 pack 删除）；Task 被移除时删除全部 `{p}.ghd` 和空的 Placeholder；已下载的内容无论是否完成，都只由"删除文件"决定。
-记录格式仍是 pack 知识。
+A Step writes in place to its final path `p` (the Placeholder itself), and the unfinished data for `p` goes in a sibling `{p}.ghd`:
+a file when only a progress record is needed (HTTP, FTP), a folder when there are intermediate files too (audio and video before merging, m3u8 segments). The two never occur together in one Task.
+The base class knows only this rule: when creating a Placeholder, delete any leftover `{p}.ghd` beside it; when the Task completes, delete the output's `{p}.ghd` (a progress record is deleted by the pack that wrote it); when the Task is removed, delete every `{p}.ghd` and every empty Placeholder. Content already downloaded, complete or not, is governed only by "delete files".
+The record format remains pack knowledge.
 
 ## Considered Options
 
-- **所有未完成数据放进 `outputFolder/.ghd/{taskId}/`**：需要"最终路径 → Part Folder 路径"映射、完成时替换 Placeholder、
-  旧版文件迁移三套代码；中间 Step 的路径已在 Part Folder 内，映射出现两种含义，暂停后继续因此失败；
-  Windows 上 `.ghd` 不隐藏，用户只看到一个 taskId；BitTorrent、eD2k 仍是例外。
-- **单文件和多步骤各用一种位置、各有一套删除逻辑**：`{p}.ghd` 是同一个路径，`deletePath` 同时处理文件和文件夹，不需要两套。
+- **Put all unfinished data in `outputFolder/.ghd/{taskId}/`**: this needs three pieces of code: a "final path → Part Folder path" mapping, replacing the Placeholder on completion, and migrating files from older versions. Paths of intermediate Steps are already inside the Part Folder, so the mapping takes on two meanings, and resume after pause failed because of it. On Windows `.ghd` is not hidden and the user sees only a taskId. BitTorrent and eD2k would still be exceptions.
+- **One location for single-file tasks and another for multi-step tasks, each with its own delete logic**: `{p}.ghd` is the same path either way and `deletePath` handles both files and folders, so two sets of logic are unnecessary.
 
 ## Consequences
 
-- 单文件 HTTP、FTP 的布局与 4.3 相同，旧版暂停的 Task 无需迁移。
-- BitTorrent、eD2k 原地写入不再是例外。
-- 下载中断后，`p` 可能是大小正确但内容不全的文件；旁边的 `{p}.ghd` 表示未完成。
-- 可能不产出文件的 Step（没有字幕等）自己释放它的 Placeholder；基类不按文件大小猜测，0 字节的成品是合法的。
+- The layout for single-file HTTP and FTP is the same as in 4.3, so Tasks paused in older versions need no migration.
+- BitTorrent and eD2k writing in place are no longer exceptions.
+- After an interrupted download, `p` may be a file of the right size with incomplete content; the `{p}.ghd` beside it marks it as unfinished.
+- A Step that may produce no file (no subtitles, for example) releases its own Placeholder. The base class does not guess from file size; a 0-byte output is legitimate.

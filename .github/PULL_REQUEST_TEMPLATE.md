@@ -1,36 +1,33 @@
-<!-- To use the English pull request template, create your PR with `template=en.md`. -->
-<!-- Example: https://github.com/XiaoYouChR/Ghost-Downloader-3/compare/main...your-branch?quick_pull=1&template=en.md -->
+<!-- 🚨 Please do not skip or remove the information below. It is needed for evaluation and testing, and completing it helps your PR get reviewed faster. 🚨 -->
+<!-- 👉 A PR should ideally address only one issue unless the issues are closely related. -->
+<!-- 📝 Please keep `☑️ Allow edits by maintainers` enabled on your PR. Ghost Downloader uses a fairly strict project template, and maintainers may help fix small mistakes or formatting issues. -->
 
-<!-- 🚨 请不要跳过或删除下面的信息，它们都是评估与测试所需的信息，完整填写有助于更快通过评审 🚨 -->
-<!-- 👉 一个 PR 最好只解决一个 Issue，除非这些问题彼此关联 -->
-<!-- 📝 请始终打开 PR 中的 `☑️ Allow edits by maintainers` 按钮，Ghost Downloader 使用了较为严格的项目模板，维护者可以帮助你修改一些细微的错误或者格式问题 -->
+## PR Description
+<!-- Add a short description of the bug you fixed or the feature you added -->
+<!-- If there is a related issue, write Closes #xxx in your description -->
 
-## PR 描述
-<!-- 在此添加对修复的问题或添加的功能的简要描述 -->
-<!-- 若有关联 Issue，请在描述中写 Closes #xxx -->
+## PR Type
 
-## PR 类型
+- [ ] Bug fix
+- [ ] Feature
+- [ ] Code style update
+- [ ] Refactor (no functional changes, no API updates)
+- [ ] Build or CI update
+- [ ] Other (please describe in PR description)
 
-- [ ] Bug 修复
-- [ ] 功能
-- [ ] 代码样式更新
-- [ ] 重构（没有功能修改，没有 API 更新）
-- [ ] Build 或 CI 更新
-- [ ] 其他（请在 PR 描述中说明）
+## AI Tool Usage
 
-## AI 工具使用
+- [ ] AI tool(s) assisted part of the development of this PR (e.g. code completion, looking up usage)
+- [ ] AI tool(s) primarily generated code in this PR (please specify tool and model, e.g. `Cursor + Claude Sonnet 4`)
 
-- [ ] AI 工具辅助了本 PR 的部分开发（如代码补全、查阅用法等）
-- [ ] AI 工具主要生成了本 PR 中的代码（请注明工具与模型，如 `Cursor + Claude Sonnet 4`）
+See our [AI tool usage policy](CONTRIBUTING.md#ai-tool-usage-policy).
 
-详见 [AI 工具使用政策](CONTRIBUTING.md#ai-工具使用政策)。
+## PR Checklist
 
-## PR 检查清单
+- [ ] Tested locally, app starts successfully and works as expected
+- [ ] This PR does **not** include breaking changes
 
-- [ ] 已在本地测试，应用成功启动且功能正常
-- [ ] **不**包含破坏式更新
+<!-- If this PR includes breaking changes, describe the impact on the existing app and how to adapt to the new behavior below -->
 
-<!-- 如果这个 PR 包含破坏式更新，请在下面描述对现有应用的影响以及如何适应新变化 -->
-
-## 备注
-<!-- 请添加任何你认为有帮助的信息 -->
+## Notes
+<!-- Add any information that you think may help reviewers -->

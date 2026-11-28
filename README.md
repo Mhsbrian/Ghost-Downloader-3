@@ -1,7 +1,3 @@
-<h4 align="right">
-  <a href="README_zh.md">简体中文</a> | English
-</h4>
-
 <table>
   <thead>
     <tr>

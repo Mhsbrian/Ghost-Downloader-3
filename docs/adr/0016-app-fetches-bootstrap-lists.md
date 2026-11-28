@@ -1,20 +1,18 @@
-# Bootstrap List 由应用拉取，Pack 自带快照
+# The app fetches Bootstrap Lists; each Pack ships a snapshot
 
-BT 的 Tracker 列表和 eD2k 的 `server.met`、`nodes.dat` 都由应用经全局代理拉取，按订阅地址缓存为磁盘文件，
-引擎只加载本地文件。每个 Pack 自带一份内置快照，没有缓存时使用。刷新在 Pack 激活后于后台进行，过期时间一天，
-新建 Task 和启动引擎都只用当前已有的列表，从不等待拉取。
+BitTorrent's tracker list and eD2k's `server.met` and `nodes.dat` are all fetched by the app through the global proxy and cached as files on disk, keyed by subscription URL.
+The engines only load local files. Each Pack ships a built-in snapshot that is used when there is no cache. Refreshing happens in the background after the Pack is activated, with a one-day expiry.
+Creating a Task and starting an engine both use whatever list exists at that moment and never wait for a fetch.
 
 ## Considered Options
 
-- **交给 goed2kd 在启动时自己下载**（本 ADR 前 eD2k 的做法）：不走代理、没有缓存，下载失败或一个服务器都连不上就让
-  goed2kd 启动失败，所有 eD2k Task 随之报错；界面也拿不到任何状态。
-- **首次使用时等第一次拉取完成**：离线、首次启动、所有订阅都失败时仍然没有列表可用，且新建 Task 被网络拖慢。
-- **缓存存进配置文件**（本 ADR 前 BT 的做法）：配置文件变成数据仓库，二进制文件要 base64，更新时间和条数要另存，
-  容易与内容不一致。
+- **Let goed2kd download them itself at startup** (what eD2k did before this ADR): it bypasses the proxy and has no cache. If the download fails, or not a single server can be reached, goed2kd fails to start and every eD2k Task errors out with it; the UI gets no status either.
+- **Wait for the first fetch to finish on first use**: there is still no list when offline, on first launch, or when every subscription fails, and creating a Task is slowed down by the network.
+- **Store the cache in the config file** (what BitTorrent did before this ADR): the config file becomes a data store, binary files need base64, and the update time and entry count have to be stored separately, where they easily drift out of sync with the content.
 
 ## Consequences
 
-- 更新时间取缓存文件的修改时间，条数在加载时计算；失败原因只在本次运行中保留，不弹 Notice。
-- 内置快照需要在发版前用脚本更新。
-- DHT 引导节点不是 Bootstrap List，保持为代码常量。
-- 应用交给 eD2k 引擎多个本地列表文件，需要 goed2kd 0.2.4 及以上；换成 Kelpie 后由它的 Python 包在握手时检查版本。
+- The update time is the cache file's modification time and the entry count is computed at load. The failure reason is kept only for the current run and no Notice is shown.
+- The built-in snapshots must be updated by script before a release.
+- DHT bootstrap nodes are not a Bootstrap List; they stay as constants in code.
+- The app hands the eD2k engine several local list files, which needs goed2kd 0.2.4 or later. After the switch to Kelpie, its Python package checks the version at handshake.

@@ -1,29 +1,28 @@
-# 后启动的进程经 local socket 把 argv 交给 Primary Instance
+# A later process hands its argv to the Primary Instance over a local socket
 
-桌面上所有后启动的进程——`ghd` 子命令、关联启动、重复打开——都把自己的 argv 和工作目录原样交给 Primary Instance，
-由它解析、执行并回复输出与退出码；argv 语法只在 Primary Instance 一处定义。通道是一条 `QLocalServer`，每个连接一问一答。
-后启动的进程连上就交出 argv；连不上就抢锁，抢不到就等胜者开门。没有 Primary Instance 时，`ghd` 静默拉起一个，同样等它开门。
-这是 GApplication 的命令行转发模型。
+On desktop, every later process (a `ghd` subcommand, a launch through an association, a repeated open) hands its argv and working directory unchanged to the Primary Instance,
+which parses and executes it and replies with the output and exit code. The argv syntax is defined in one place only, the Primary Instance. The channel is a `QLocalServer`, one question and one answer per connection.
+A later process hands over its argv as soon as it connects; if it cannot connect it tries to take the lock, and if it cannot take the lock it waits for the winner to open the door. When there is no Primary Instance, `ghd` silently launches one and likewise waits for it to open the door.
+This is GApplication's command-line forwarding model.
 
 ## Considered Options
 
-- **复用各平台原生通道**（WM_COPYDATA、D-Bus、QFileOpenEvent）：只有 D-Bus 能带回结果；Windows 要再建一个回程窗口；
-  macOS 第二个实例根本不转发，要从零做。三套传输，且都是 Agent 需要回执时才缺的那部分。
-- **客户端自己解析命令，发结构化请求**：命令结构写两遍，客户端和 Primary Instance 必须同步升级。
-- **拉起的实例把回复写到 stdout**：抢不到锁的进程本来就要等胜者开门，再为冷启动维护一条 stdout 协议是第二套机制。
+- **Reuse each platform's native channel** (WM_COPYDATA, D-Bus, QFileOpenEvent): only D-Bus can carry a result back; Windows would need a second window for the return trip; on macOS a second instance does not forward at all and it would have to be built from scratch. Three transports, each missing exactly the part an Agent needs when it wants a reply.
+- **The client parses the command itself and sends a structured request**: the command structure is written twice, and the client and the Primary Instance must be upgraded in step.
+- **The launched instance writes the reply to stdout**: a process that fails to take the lock has to wait for the winner to open the door anyway; maintaining a stdout protocol just for cold start would be a second mechanism.
 
 ## Consequences
 
-- 取代 WM_COPYDATA 和 `_sendToRunningLinux`。D-Bus 接收端（`DBusActivatable`）和 QFileOpenEvent 由操作系统调用，保留，
-  收到的 URI 同样交给 Primary Instance 的 argv 入口。
-- 占锁后立即开始接收，就绪后才执行：服务就绪前到达的请求按到达顺序排队，启动期间打开的文件和链接不会丢失。
-- QSharedMemory 单实例锁保留：Windows 上 `listen` 不排他，不能兼作锁。崩溃残留的段由 Qt 清理：同一对象再次 `create` 时，
-  会先删掉上次 key 对应、已无进程连接的段，所以选举循环第二轮就能抢到锁。不另做 attach/detach 清理：
-  并发启动时它会删掉胜者刚建、尚未连接的段，出现两个 Primary Instance。
-- 锁在 Engine 写完数据之后才释放，新的 Primary Instance 不会和正在退出的进程同时写任务。
-- 锁和 socket 按用户区分（Unix 用 uid），与锁 key 为 `DESKTOP_ID` 的旧版本不再互斥。
-- 以 `ghd` 调用的 argv 一律是子命令：打错的子命令报用法错误，不回落为打开链接，
-  否则没有 Primary Instance 时，打错命令的进程会在 Agent 的 shell 里启动成 GUI。
-- 打包版的 `sys.argv[0]` 被 Nuitka 换成真实路径，入口改用 `__compiled__.original_argv0` 判断是否以 `ghd` 调用。
-  `EXECUTABLE_PATH` 要的就是真实路径，仍用 `sys.argv[0]`。
-- stdout 是终端时只把 JSON 缩进显示，不像 gh 那样换成表格：有的 Agent 在伪终端里执行命令，按 TTY 切换输出格式会让它们拿不到 JSON。
+- Replaces WM_COPYDATA and `_sendToRunningLinux`. The D-Bus receiver (`DBusActivatable`) and QFileOpenEvent are called by the operating system and are kept;
+  the URIs they receive are passed to the Primary Instance's argv entry point in the same way.
+- Receiving starts as soon as the lock is taken, and execution starts only when ready: requests that arrive before the services are ready are queued in arrival order, so files and links opened during startup are not lost.
+- The QSharedMemory single-instance lock is kept: on Windows `listen` is not exclusive, so it cannot double as the lock. Segments left by a crash are cleaned up by Qt: when the same object calls `create` again,
+  it first deletes the segment for the previous key if no process is attached, so the election loop takes the lock on its second round. There is no extra attach/detach cleanup:
+  under concurrent startup that would delete the segment the winner has just created and not yet attached to, producing two Primary Instances.
+- The lock is released only after the Engine has finished writing its data, so a new Primary Instance never writes tasks at the same time as a process that is exiting.
+- The lock and the socket are per user (by uid on Unix) and are no longer mutually exclusive with older versions whose lock key was `DESKTOP_ID`.
+- An argv invoked as `ghd` is always a subcommand: a mistyped subcommand reports a usage error and does not fall back to opening a link.
+  Otherwise, with no Primary Instance, a process with a mistyped command would start as a GUI inside the Agent's shell.
+- In packaged builds Nuitka replaces `sys.argv[0]` with the real path, so the entry point uses `__compiled__.original_argv0` to decide whether it was invoked as `ghd`.
+  `EXECUTABLE_PATH` wants the real path and still uses `sys.argv[0]`.
+- When stdout is a terminal the JSON is only indented, not turned into a table as gh does: some Agents run commands in a pseudo-terminal, and switching output format by TTY would stop them getting JSON.

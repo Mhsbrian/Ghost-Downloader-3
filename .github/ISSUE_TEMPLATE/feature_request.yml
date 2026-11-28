@@ -1,5 +1,5 @@
-name: 功能需求
-description: 提出功能建议
+name: Feature Request
+description: Suggest an idea or improvement
 title: "[Feature] "
 labels:
   - "✨Enhancement"
@@ -7,39 +7,39 @@ body:
 - type: markdown
   attributes:
     value: |
-      请用自己的话说明使用场景和痛点，**不要用 AI 代写需求文档或技术方案**，仅允许纯翻译。包含 AI 代写或方案的 Issue 可能会被直接关闭。
+      Explain your use case and pain points in your own words. **Do not use AI to write feature specs or technical proposals**; direct translation only. Violating issues may be closed directly.
 
 - type: checkboxes
   id: no-duplicate
   attributes:
-    label: 检查清单
+    label: Checklist
     options:
-      - label: 我已搜索现有 Issue 和 Discussions，确认没有重复
+      - label: I have searched existing issues and Discussions to confirm this is not a duplicate
         required: true
-      - label: 本 Issue 未使用 AI 代写，也不包含 AI 生成的技术方案
+      - label: This issue is written by me without AI-generated specs or technical proposals
         required: true
 
 - type: textarea
   id: problem-description
   attributes:
-    label: 问题描述
-    description: 你想解决什么问题？当前缺少这个功能给你带来了什么困扰？
+    label: Problem description
+    description: What problem are you trying to solve? What difficulty does the current app cause without this feature?
   validations:
     required: true
 
 - type: textarea
   id: solution-description
   attributes:
-    label: 期望方案
-    description: 从使用体验描述期望的交互或效果，无需写技术方案
+    label: Proposed solution
+    description: Expected UX or behavior, no technical implementation needed
 
 - type: textarea
   id: alternatives
   attributes:
-    label: 备选方案
+    label: Alternatives
 
 - type: textarea
   id: additional-info
   attributes:
-    label: 补充信息
+    label: Additional information
     render: markdown

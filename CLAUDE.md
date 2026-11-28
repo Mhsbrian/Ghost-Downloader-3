@@ -1,105 +1,107 @@
 # CLAUDE.md
 
-## 思想
+## Principles
 
-这是宪法：下面的规则未覆盖的场景，以此判断。
+This is the constitution: where the rules below do not cover a case, decide by these.
 
 - **Simple is better than complex.** (Zen)
-- **Flat is better than nested.** (Zen)：函数优于类、内联优于跳转、三行重复优于过早抽象
-- **Explicit is better than implicit.** (Zen)：依赖显式传入、配置显式注入，不靠模块级全局状态做隐式耦合
-- **Readability counts.** (Zen)：代码被读多于被写。从业务角度命名，不用生僻词；"注释只写 Why"的前提是代码本身能说明 What
-- **Signal-driven actors.** Service 拥有私有状态，对外仅通过信号通信；Service 不持有 View 引用（View 可持有 Service 引用以 connect 信号）
-- **General-purpose modules are deeper.** (Ousterhout)：功能只做当前所需，接口按通用设计；专用逻辑留在调用方，通用机制不夹带特例
-- **YAGNI: trust internals, validate at boundaries.** 不写 hypothetical 防御，删除胜于注释掉，不留向后兼容别名
+- **Flat is better than nested.** (Zen): functions over classes, inline over jumps, three repeated lines over a premature abstraction
+- **Explicit is better than implicit.** (Zen): pass dependencies in explicitly, inject config explicitly, and do not couple implicitly through module-level global state
+- **Readability counts.** (Zen): code is read more often than it is written. Name things from the business point of view and avoid obscure words; "comments only say Why" assumes the code itself says What
+- **Signal-driven actors.** A Service owns private state and communicates outward only through signals; a Service holds no reference to a View (a View may hold a reference to a Service in order to connect its signals)
+- **General-purpose modules are deeper.** (Ousterhout): build only the functionality needed now, but design the interface to be general; special-purpose logic stays in the caller, and general mechanisms carry no special cases
+- **YAGNI: trust internals, validate at boundaries.** No hypothetical defences, delete rather than comment out, and leave no backward-compatibility aliases
 - **If the implementation is hard to explain, it's a bad idea.** (Zen)
 
-## 命名
+## Naming
 
-- 类名 PascalCase，函数和变量 camelCase
-- 函数名用动词前缀（PowerShell 风格）：`taskService.add()`、`featureService.parse()`
-- 选短词、常见词，第一次读代码的人也能看懂
-- 类名已提供上下文时，去掉冗余名词：`taskService.add()` 不写 `addTask()`
-- 名词锁定到 GLOSSARY.md，不用近义词：`task` 不写 `download`，`name` 不写 `title`
-- 不用 `_` 前缀标记模块内部函数，模块边界本身就是封装
-- Actor 以它拥有的业务概念命名，禁用 manager、controller、coordinator、provider、repository、facade、pipeline、context
-- 布尔值用 `is*` / `has*` / `can*` / `should*` 前缀
-- 信号 `{noun}{PastParticiple}`（`taskAdded`、`speedChanged`）；类名已提供上下文时可只用 `{PastParticiple}`。槽 `_on{Noun}{PastParticiple}`
-- 名词查找用名词形式：`taskById(id)`、`categoryById(id)`。`find*` 留给磁盘/PATH 搜索
-- 文件系统词：`folder`（确定是目录）、`file`（确定是文件）、`path`（可能是文件或目录）
+- Class names are PascalCase; functions and variables are camelCase
+- Function names start with a verb (PowerShell style): `taskService.add()`, `featureService.parse()`
+- Choose short, common words that someone reading the code for the first time can understand
+- When the class name already gives the context, drop the redundant noun: `taskService.add()`, not `addTask()`
+- Nouns are locked to GLOSSARY.md; do not use synonyms: `task`, not `download`; `name`, not `title`
+- Do not mark module-internal functions with a `_` prefix; the module boundary is the encapsulation
+- Name an actor after the business concept it owns. Banned: manager, controller, coordinator, provider, repository, facade, pipeline, context
+- Booleans use an `is*` / `has*` / `can*` / `should*` prefix
+- Signals are `{noun}{PastParticiple}` (`taskAdded`, `speedChanged`); when the class name already gives the context, `{PastParticiple}` alone is fine. Slots are `_on{Noun}{PastParticiple}`
+- Lookups by noun use the noun form: `taskById(id)`, `categoryById(id)`. `find*` is reserved for searching the disk or PATH
+- File system words: `folder` (definitely a directory), `file` (definitely a file), `path` (may be either)
 
-## 动词表
+## Verb table
 
-动词表用来减轻认知负担（Ousterhout）：同一个意思处处用同一个动词，读者看到动词就知道副作用（会不会联网、会不会删盘），不必读实现。要表达表里的意思，就用表里的动词；用了表里的动词，就只能是表里的意思。表外的词更准确或更凝练时，直接用它，例如注册关联用 `register`、把协程交给执行器用 `submit`。
+The verb table exists to reduce cognitive load (Ousterhout): the same meaning uses the same verb everywhere, so a reader who sees the verb knows the side effects (will it touch the network, will it delete from disk) without reading the implementation. To express a meaning in the table, use the table's verb; if you use a verb from the table, it can only have the table's meaning. When a word outside the table is more accurate or more concise, use it directly, for example `register` for registering an association, or `submit` for handing a coroutine to an executor.
 
-名字难取是设计的信号：函数名要用两个动词（`saveAndNotify`），或只能用 `handle`、`process`、`resolve` 这类看不出副作用的动词时，说明职责不清或 seam 划错了。
+A name that is hard to choose is a design signal: when a function name needs two verbs (`saveAndNotify`), or can only use a verb that hides its side effects such as `handle`, `process` or `resolve`, the responsibility is unclear or the seam is in the wrong place.
 
-| 动词 | 语义 |
+| Verb | Meaning |
 |---|---|
-| `load` | 读取本地持久化数据或资源。非 fetch |
-| `save` | 持久化应用状态 |
-| `fetch` | 一次网络请求获取数据。非 load |
-| `probe` | 查询能力或元数据，不创建任务 |
-| `parse` | 将文本/协议输出转为应用对象 |
-| `match` | 判断候选是否符合规则 |
-| `find` | 搜索本地磁盘或 PATH |
-| `build` | 从已知数据纯构造，无副作用。非 create |
-| `create` | 创建真实资源（spawn、allocate、connect）。非 build |
-| `to*` | 转换表示：`toSafeFilename`、`toPosixPath` |
-| `set` | 赋值本地状态，调用者提供最终值。非 update |
-| `update` | 从调用者输入重算状态。非 refresh |
-| `refresh` | 自发重查，无调用者输入。非 update |
-| `add` | 添加业务对象 |
-| `start` / `pause` / `stop` | 开始执行 / 用户可见暂停 / 停止当前执行 |
-| `resume` | 启动恢复 |
-| `remove` | 从内存/模型/UI 脱离，不删磁盘。非 delete |
-| `delete` | 从磁盘或持久记录破坏性删除。非 remove |
-| `clear` | 清空集合、输入、选择或缓存 |
-| `mount` / `unmount` | 创建/回收进出视口的懒管理控件 |
-| `flush` | 将缓冲状态写入磁盘 |
-| `cancel` | 放弃异步工作，不删记录 |
-| `open` / `close` | 打开/关闭文件、URL、socket、dialog |
-| `reveal` | 在文件管理器中显示 |
-| `run` | 执行当前 actor 拥有的工作流步骤 |
-| `supervise` | worker 内部监管器：采样进度、存恢复数据 |
-| `patch` | 对已有二进制结构做定点修改。非 update |
-| `install` | 将运行时或二进制放到磁盘 |
-| `send` | 向另一系统推送数据，单向无响应 |
-| `request` | 请求另一 actor 执行动作 |
-| `on*` | Qt slot、信号反应、事件反应 |
+| `load` | Read locally persisted data or resources. Not fetch |
+| `save` | Persist application state |
+| `fetch` | Get data with one network request. Not load |
+| `probe` | Query capabilities or metadata without creating a task |
+| `parse` | Turn text or protocol output into application objects |
+| `match` | Decide whether a candidate satisfies a rule |
+| `find` | Search the local disk or PATH |
+| `build` | Construct purely from known data, with no side effects. Not create |
+| `create` | Create a real resource (spawn, allocate, connect). Not build |
+| `to*` | Convert representation: `toSafeFilename`, `toPosixPath` |
+| `set` | Assign local state; the caller supplies the final value. Not update |
+| `update` | Recompute state from the caller's input. Not refresh |
+| `refresh` | Re-query on its own initiative, with no caller input. Not update |
+| `add` | Add a business object |
+| `start` / `pause` / `stop` | Begin execution / user-visible pause / stop the current execution |
+| `resume` | Resume at startup |
+| `remove` | Detach from memory, the model or the UI without deleting from disk. Not delete |
+| `delete` | Destructively delete from disk or from persisted records. Not remove |
+| `clear` | Empty a collection, input, selection or cache |
+| `mount` / `unmount` | Create / reclaim lazily managed widgets as they enter and leave the viewport |
+| `flush` | Write buffered state to disk |
+| `cancel` | Abandon asynchronous work without deleting records |
+| `open` / `close` | Open / close a file, URL, socket or dialog |
+| `reveal` | Show in the file manager |
+| `run` | Execute a workflow step owned by the current actor |
+| `supervise` | A worker's internal supervisor: samples progress, saves resume data |
+| `patch` | Make a targeted modification to an existing binary structure. Not update |
+| `install` | Put a runtime or binary on disk |
+| `send` | Push data to another system, one way, with no response |
+| `request` | Ask another actor to perform an action |
+| `on*` | Qt slot, reaction to a signal, reaction to an event |
 
-## 四阶段 `__init__`
+## Four-stage `__init__`
 
-QWidget / QDialog 子类统一使用四阶段初始化：
+Every QWidget / QDialog subclass uses the same four-stage initialization:
 
 ```python
 def __init__(self, parent=None):
     super().__init__(parent)
-    self._initWidget()   # 创建和配置子控件，不连接信号
-    self._initLayout()   # 组装布局：margins、spacing、addWidget
-    self._bind()         # 连接信号到槽，所有控件已存在
+    self._initWidget()   # create and configure child widgets; connect no signals
+    self._initLayout()   # assemble the layout: margins, spacing, addWidget
+    self._bind()         # connect signals to slots; every widget already exists
 ```
 
-## 反模式（发现即改）
+## Anti-patterns (fix on sight)
 
-**违反 Flat is better than nested：**
-- 只做 if/elif 分发的包装函数 -> 让调用方直接调对应函数
-- 把类嵌在方法里但不用闭包 -> 提升为模块级
-- 类名已提供上下文时函数名还重复名词 -> 删去名词
+**Violates Flat is better than nested:**
+- A wrapper function that only dispatches with if/elif -> have the caller call the right function directly
+- A class nested in a method that does not use the closure -> promote it to module level
+- A function name that repeats a noun the class name already provides -> drop the noun
 
-**违反 Explicit is better than implicit：**
-- 模块级 `global` 可变状态伪装成单例 -> 提升为类，或 frozen dataclass 显式注入
-- 用 dict 传结构化数据 -> 用 dataclass
-- 传整个对象但只用其中一个方法 -> 传 callable，依赖保持最窄
+**Violates Explicit is better than implicit:**
+- Module-level `global` mutable state posing as a singleton -> promote it to a class, or inject a frozen dataclass explicitly
+- Passing structured data as a dict -> use a dataclass
+- Passing a whole object but using only one of its methods -> pass a callable and keep the dependency as narrow as possible
 
-**违反 YAGNI：**
-- 多处文档描述同一个事实 -> 一个事实一个位置，其余用链接
+**Violates YAGNI:**
+- Several documents describing the same fact -> one fact, one place; link from the rest
 
-**违反 Simple is better than complex：**
-- 把不属于本模块职责的逻辑顺带写进来 -> 保持单一职责
+**Violates Simple is better than complex:**
+- Logic that is not this module's responsibility written in along the way -> keep a single responsibility
 
-**违反 Readability counts：**
-- 注释或文档复述代码已说明的事 -> 删除，由代码说明 What
+**Violates Readability counts:**
+- A comment or document restating what the code already says -> delete it and let the code say What
 
-## 中文用语
+## Writing
 
-凡写中文，都要书面、地道，无翻译腔、无废话。引号用 ""，箭头用 ->，不用「」、破折号、间隔号。
+Documentation, comments and commit messages in this fork are written in English: plain and idiomatic, with no filler. Use straight quotes "" and `->` for arrows; do not use 「」, em dashes or middle dots.
+
+User-interface source strings are the exception: they stay in Chinese, because the Chinese text is the translation key (see [ADR 0035](docs/adr/0035-crowdin-is-the-only-translation-writer.md)).

@@ -1,21 +1,31 @@
-# Compose 命令失败是 View 的 bug，不是用户条件
+# A failed Compose command is a View bug, not a user condition
 
-Engine 投影能力字段（`canEdit`、`canRename`、`canProbeMedia`），View 据此禁用操作。命令到达
-engine.py 时它已经合法——如果不合法，是 View 漏了校验。不为 View 的 bug 建错误报告基础设施。
+The Engine projects capability fields (`canEdit`, `canRename`, `canProbeMedia`) and the View
+disables actions based on them. By the time a command reaches engine.py it is already valid;
+if it is not, the View missed a check. We do not build error-reporting infrastructure for
+View bugs.
 
-错误展示复用已有 i18n 链：`Throwable.toTaskError()` 剥 PyException 前缀，`engineText(TaskError)`
-查 `engineStrings` 翻译模板，未命中则兜底 `发生了意外错误：{detail}`。ViewModel 存 `TaskError?`
-（机器可读 key），View 在渲染时翻译。`query` 失败 raise，View 显示翻译消息；`invoke` 的竞态守卫
-静默 return（与 `pause`/`remove`/`stopTask` 查不到 id 就 return 同构）。
+Error display reuses the existing i18n chain: `Throwable.toTaskError()` strips the
+PyException prefix, `engineText(TaskError)` looks up the translation template in
+`engineStrings`, and a miss falls back to `发生了意外错误：{detail}` ("An unexpected error
+occurred: {detail}"). The ViewModel stores a `TaskError?` (a machine-readable key) and the
+View translates it at render time. A failed `query` raises and the View shows the translated
+message; the race guards in `invoke` return silently (the same shape as `pause`/`remove`/
+`stopTask` returning when the id is not found).
 
 ## Consequences
 
-- engine.py 的 `raise ValueError` 归零——View 是校验边界，Engine 不重复校验。
-- 只保留「按 id 查不到就 return」这一种守卫，是查找失败的一致处理。
+- `raise ValueError` in engine.py drops to zero: the View is the validation boundary and the
+  Engine does not validate again.
+- The only guard kept is "return when the id is not found", which is the consistent way to
+  handle a failed lookup.
 
 ## Considered Options
 
-- **建 Android 侧独立 i18n 链**：把 bug 当需求做。这些错误本不该出现。
-- **EngineRepository 补 catch-all 再抛类型化异常**：catch 后再抛不解决崩溃；模板过桥后已被
-  `format_map` 替换，不再是模板。
-- **`invoke` 吞异常并推 Notice**：剥夺已包装点的能力（TaskViewModel 失败计数、snackbar）。
+- **Build a separate i18n chain on the Android side**: that treats a bug as a requirement.
+  These errors should never occur.
+- **Add a catch-all in EngineRepository and re-throw a typed exception**: catching and
+  re-throwing does not fix the crash, and once the template has crossed the bridge
+  `format_map` has already filled it in, so it is no longer a template.
+- **Have `invoke` swallow exceptions and push a Notice**: that takes capabilities away from
+  the call sites that already wrap it (TaskViewModel failure counting, the snackbar).

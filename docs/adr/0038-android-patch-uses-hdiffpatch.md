@@ -1,15 +1,15 @@
-# Android 增量更新用 HDiffPatch 直接差分 APK，不用 ApkDiffPatch
+# Android incremental updates diff the APK directly with HDiffPatch, not ApkDiffPatch
 
-Android 补丁更新复用桌面端的 HDiffPatch（`hdiffz -f -c-lzma2` 配合官方 Android SDK 的 JNI `libhpatchz.so`），直接对 Gradle 签好名的发布 APK 做文件级差分，不采用 [ApkDiffPatch](https://github.com/sisong/ApkDiffPatch)。
+Android patch updates reuse the desktop's HDiffPatch (`hdiffz -f -c-lzma2` together with the official Android SDK JNI `libhpatchz.so`) and do a file-level diff directly on the release APK signed by Gradle. [ApkDiffPatch](https://github.com/sisong/ApkDiffPatch) is not used.
 
-因为 `android/app/build.gradle.kts` 开启了 `jniLibs.useLegacyPackaging = true`，所有 `.so`（约 20.3 MiB）以 `DEFLATE` 存储且常规发版极少变动，而常规发版变动的 `classes.dex`、`resources.arsc`、`app.imy`、`requirements-common.imy` 全为 `STORE`（未压缩）。在真实发布包 `v4.5.8 -> v4.5.11`（整包 45.08 MiB）上实测，HDiffPatch 产出的补丁为 2.03 MiB（占整包 4.5%），与 `ApkDiffPatch`（2.03 MiB）几乎一致，且端侧 `libhpatchz.so` 仅 98.5 KB（已 16 KB 对齐、仅依赖 `libc.so`）、合成无需重压缩、无需改动 Gradle 的 APK v2/v3 签名链路。
+`android/app/build.gradle.kts` sets `jniLibs.useLegacyPackaging = true`, so all `.so` files (about 20.3 MiB) are stored with `DEFLATE` and rarely change in a routine release, while the files that do change in a routine release, `classes.dex`, `resources.arsc`, `app.imy` and `requirements-common.imy`, are all `STORE` (uncompressed). Measured on the real release packages `v4.5.8 -> v4.5.11` (full package 45.08 MiB), HDiffPatch produced a 2.03 MiB patch (4.5% of the full package), almost identical to `ApkDiffPatch` (2.03 MiB). The on-device `libhpatchz.so` is only 98.5 KB (already 16 KB aligned, depending only on `libc.so`), applying the patch needs no recompression, and Gradle's APK v2/v3 signing chain is untouched.
 
 ## Considered Options
 
-- **ApkDiffPatch v1.8.1（`ApkNormalized` + `apksigner` + `ZipDiff/ZipPatch`）**：仅在某次发版恰好升级较大 `.so`（如 `libkelpie.so`、`libffmpeg.so`）时可多省 1~2 MiB；但必须改造发版流程在 `ApkNormalized` 后重签，且 v1.8.1 不兼容 Android SDK `apksigner` v35/v36（Issue #96，PR #109 尚未合并），CI 需要锁死 `build-tools` v34，端侧合成还要重跑 zlib 压缩、耗时更高。
-- **sfpatcher**：无需重签且支持嵌套压缩包，但为闭源商业授权。
+- **ApkDiffPatch v1.8.1 (`ApkNormalized` + `apksigner` + `ZipDiff/ZipPatch`)**: it saves another 1–2 MiB only when a release happens to upgrade a large `.so` (such as `libkelpie.so` or `libffmpeg.so`). But the release process would have to be reworked to re-sign after `ApkNormalized`; v1.8.1 is incompatible with Android SDK `apksigner` v35/v36 (Issue #96; PR #109 not yet merged), so CI would have to pin `build-tools` v34; and applying the patch on the device has to rerun zlib compression, which takes longer.
+- **sfpatcher**: needs no re-signing and supports nested archives, but is closed source under a commercial licence.
 
 ## Consequences
 
-- 某次发版若升级了较大的 `DEFLATE` `.so`，该版本补丁会多出对应 `.so` 压缩后的体积（约 1~3 MiB），仍远小于整包。
-- `versions.json` 的 `app.patches` 在桌面端与 Android 保持相同的 4 字段结构，不新增 `baseSha256`；Android 合成后以 `app.full["Android-arm64"].sha256` 校验产物，任意失败自动回退全量下载。
+- If a release upgrades a large `DEFLATE` `.so`, that version's patch grows by the compressed size of that `.so` (about 1–3 MiB), still far smaller than the full package.
+- `app.patches` in `versions.json` keeps the same four-field structure on desktop and Android, with no new `baseSha256`. After applying the patch, Android verifies the result against `app.full["Android-arm64"].sha256`, and any failure falls back automatically to a full download.

@@ -1,17 +1,17 @@
-# probe 之后按内容重新分派；Relink 只换同一文件的地址
+# Dispatch again by content after probe; Relink only swaps the address of the same file
 
-压缩包、种子、流媒体清单要按链接背后文件的内容认领，而文件是什么只有 probe 之后才知道（如 `download.aspx?file=x` 返回的 zip）。
-我们让来源 parser（HttpParser、GitHubParser）probe 后把 `file` 填进 Task Options，经 `parser.delegate` 再分派一次；格式 parser 按 `file` 的名字和类型认领，无人认领或认领后解析失败时，Feature Service 继续向后分派并回落为普通文件。
-Relink 是"同一个文件换一个新地址"，直接将新链接 `parse` 出的 Task 交给原 Task 的 `relink` 校验并替换底层下载步骤；种类不合或内容不一致时一律拒绝（#1015）。
+Archives, torrents and streaming manifests must be claimed by the content of the file behind the link, and what the file is only becomes known after probe (for example a zip returned by `download.aspx?file=x`).
+The source parsers (HttpParser, GitHubParser) probe, put `file` into the Task Options, and dispatch once more through `parser.delegate`. Format parsers claim by the name and type of `file`. If nobody claims it, or the claimer fails to parse it, Feature Service keeps dispatching down the list and falls back to an ordinary file.
+Relink means "the same file at a new address": the Task that `parse` produces for the new link is handed to the original Task's `relink`, which validates it and replaces the underlying download step. A different kind of Task or different content is always rejected (#1015).
 
 ## Considered Options
 
-- **Route：把 Proxy Site 下沉到请求层，格式 parser 按 URL 后缀抢先认领**：无后缀的链接认不出来；还要改 10 个 pack 的 `run` 签名、迁移 GitHub 旧记录。
-- **FileParser：来源 parser probe 后把文件交给格式 pack**：每个来源 parser 都要记得转交，m3u8 需要原链接、被动识别要伪造文件对象，seam 位置不对。经 `parser.delegate` 再次分派后，无需新接口。
-- **在 Feature Service 上另设 `probe` 与 `probeRelink` 接口，把预建的 `HttpTaskStep` 塞进 `TaskOptions.template`**：将传输实现泄漏到了模型层，且每个改写或加速链接的 parser 都要重复实现一套 `probe`；收敛为单一的 `parse` + `delegate` 后，Relink 直接复用 `parse`。
+- **Route: push Proxy Site down to the request layer and let format parsers claim first by URL suffix**: links without a suffix are not recognized, and it would mean changing the `run` signature in 10 packs and migrating old GitHub records.
+- **FileParser: source parsers probe and hand the file to the format pack**: every source parser has to remember to hand over, m3u8 needs the original link, and passive capture would have to fake a file object. The seam is in the wrong place. Dispatching again through `parser.delegate` needs no new interface.
+- **Separate `probe` and `probeRelink` interfaces on Feature Service, with a pre-built `HttpTaskStep` stuffed into `TaskOptions.template`**: this leaks the transport implementation into the model layer, and every parser that rewrites or accelerates links has to implement its own `probe`. Once everything is reduced to a single `parse` + `delegate`, Relink simply reuses `parse`.
 
 ## Consequences
 
-- GitHubParser 排在格式 parser 之前（priority 75），GitHub 上的 zip、种子、m3u8 先选站再按内容认领；它只为未 probe 的链接选站。
-- 浏览器扩展给出名字和大小的资源不额外发起 `probe`；其中已标明支持 Range 的资源（非一次性链接）直接构造 `RemoteFile` 经 `delegate` 按内容分派，不支持 Range 的直接按普通文件处理，避免一次性链接被多余的请求耗掉。
-- `Task.relink` 接收新解析出的 Task；只有支持更换链接的 Task（`HttpTask`、`ZipTask`、`FFmpegTask`）实现 `relink`，且只接受同一文件的新地址。
+- GitHubParser comes before the format parsers (priority 75): zips, torrents and m3u8 files on GitHub have a site chosen first and are then claimed by content. It only chooses a site for links that have not been probed.
+- Resources for which the browser extension supplies a name and size do not trigger an extra `probe`. Those marked as supporting Range (not one-time links) get a `RemoteFile` built directly and are dispatched by content through `delegate`; those without Range support are treated as ordinary files directly, so a one-time link is not used up by an extra request.
+- `Task.relink` receives the newly parsed Task. Only Tasks that support changing the link (`HttpTask`, `ZipTask`, `FFmpegTask`) implement `relink`, and they accept only a new address for the same file.

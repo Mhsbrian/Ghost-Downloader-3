@@ -2,45 +2,53 @@
 status: accepted
 ---
 
-# 用独立 Fork 的 PySide6-Fluent-Widgets 显式管理生命周期并优化性能
+# Use a separate fork of PySide6-Fluent-Widgets to manage lifecycle explicitly and improve performance
 
-桌面端不迁移至 QML（见 [qml-vs-qwidgets-memory.md](../research/qml-vs-qwidgets-memory.md)），而是维护窄改造面软分叉仓库 `XiaoYouChR/PyQt-Fluent-Widgets`，通过 `pyproject.toml` 的 `[tool.uv.sources]` 锁定 Git Tag 或 Commit SHA 接入。本次重构保留 `qconfig` 等纯数据单例与全部控件构造签名（使独立 Publish 的 FeaturePack 零改动运行），以四条统一实施原则收拢职责边界与生命周期。
+The desktop app does not migrate to QML (see the research note `qml-vs-qwidgets-memory.md`, which is not included in this repository). Instead we maintain a soft fork with a narrow change surface, `XiaoYouChR/PyQt-Fluent-Widgets`, pulled in through `[tool.uv.sources]` in `pyproject.toml` and pinned to a Git tag or commit SHA. This refactor keeps pure-data singletons such as `qconfig` and every widget constructor signature (so that independently Published FeaturePacks run with zero changes), and uses four unified implementation principles to tighten responsibility boundaries and lifecycle.
 
-## 统一实施原则
+## Unified implementation principles
 
-1. **所有权即生命周期**：进程级 UI 资源（`.rcc`、应用级 QSS 块与 `common/icon.py` 内的内置 SVG 着色/渲染器缓存）归 `QApplication`，由顶层唯一两个新函数 `qfluentwidgets.load(app)` / `unload()` 显式装卸并挂接 `app.aboutToQuit`；控件级子对象、动画、定时器、样式绑定（`StyleSheetBinding`）与浮层动画组一律挂在父 `QObject` 树上由 Qt 析构连带回收；`QListWidget` 统一由 Python 创建 `QListWidgetItem` 交由控件接管所有权，避免 PySide6 6.10 下 C++ 侧创建项在销毁后于 Shiboken `BindingManager` 残留 stale wrapper；短期浮窗（`ToolTip`）借 `destroyed -> deleteLater` 联动销毁；跨树全局索引（`qrouter`）仅存弱引用并在 `destroyed` 自动摘除。
-2. **工作跟随可见性**：无限动画与周期定时器（`IndeterminateProgressBar`、`IndeterminateProgressRing`、`StateToolTip`、背景过渡动画）由 `showEvent` / `hideEvent` 门控停机，隐藏态零空转；背景过渡动画按需分配，悬停提示延迟用 `QObject.startTimer` 零堆分配，一次性过渡动画一律 `DeleteWhenStopped`。
-3. **优先 Qt 原生机制，不造平行轮子**：
-   - 16 份无裸选择器且无通用 ID 冲突的 `FluentStyleSheet` 合并为单一受管块（`/* qfw:begin */ ... /* qfw:end */`）写入 `QApplication.setStyleSheet()`；其余 18 份非提升样式与自定义样式挂控件自有 `StyleSheetBinding(parent=widget)`，在 Qt 原生 `StyleChange` / `Show` 时按 `(theme, color, fonts)` 更新，替代全局样式表注册表与 `DirtyStyleSheetWatcher`。
-   - `BackgroundAnimationWidget` 改用 `changeEvent(EnabledChange | StyleChange | ThemeChange)` + `showEvent` / `hideEvent`，以 `self._backgroundColor is None` 为单一未解析态，移除自装 `eventFilter` 与全局 `qconfig.themeChanged` 订阅。
-   - `updateDynamicStyle(widget)` 原地改为 `style.unpolish` -> `style.polish` -> `update`，替换全库全部 `setStyle(QApplication.style())` 调用。
-   - 系统配色优先使用 Qt 6 `QGuiApplication.styleHints().colorScheme()` 与 `colorSchemeChanged`（无 `QGuiApplication` 时懒回退 `darkdetect`）；`common/icon.py` 保留上游 `QDomDocument` 仅改为函数内懒导入（与 `QSvgRenderer` 一并延迟，避免启动期加载），读取 SVG 改用无 `QObject` 开销的 `QResource` / `Path` 并对 `:/` 资源按 `(iconPath, indexes, attrs)` 单层 LRU 缓存 `QSvgRenderer`（在 `unload()` 清空），消除 `paintEvent` 热路径每帧构造 `QFile` 与 `QSvgRenderer`；单次异步回调统一采用三参数 `QTimer.singleShot(ms, receiver, slot)`；跨层级事件过滤器在 `showEvent` / `hideEvent` 成对装卸。
-4. **边界清晰，校验止于入口**：
-   - QFW Fork 只管通用控件的懒导出、`.rcc` 与样式引擎、对象生命周期和通用缺陷（收编 `unregisterRouter` 与 `patchStackedWidgetAnimation`）；Ghost Downloader 宿主负责启动顺序（`qconfig.load` -> `Application` -> `qfluentwidgets.load(app)`）、关窗退托盘销毁重建、Win32 DWM / macOS Cocoa 材质、`patchMaskDialogAnimation` 与容器精确选择器纪律（`.MainWindow` / `.QWidget`）。
-   - 参数与资源校验止于 `load(app)` 入口，内部信任启动不变量；不建单调用方浅包装类，不留兼容别名，不保留可派生的冗余状态变量。
+1. **Ownership is lifecycle**:
+   - Process-level UI resources (the `.rcc`, the application-level QSS block, and the built-in SVG tinting/renderer cache in `common/icon.py`) belong to `QApplication`. They are loaded and unloaded explicitly by the only two new top-level functions, `qfluentwidgets.load(app)` / `unload()`, hooked to `app.aboutToQuit`.
+   - Widget-level child objects, animations, timers, style bindings (`StyleSheetBinding`) and overlay animation groups all hang on the parent `QObject` tree and are reclaimed along with it by Qt's destruction.
+   - For `QListWidget`, Python always creates the `QListWidgetItem` and hands ownership to the widget, which avoids stale wrappers left in Shiboken's `BindingManager` after items created on the C++ side are destroyed under PySide6 6.10.
+   - Short-lived floating windows (`ToolTip`) are destroyed through a `destroyed -> deleteLater` link.
+   - The cross-tree global index (`qrouter`) stores only weak references and removes entries automatically on `destroyed`.
+2. **Work follows visibility**: infinite animations and periodic timers (`IndeterminateProgressBar`, `IndeterminateProgressRing`, `StateToolTip`, background transition animations) are gated by `showEvent` / `hideEvent` and stop while hidden, so nothing spins when not visible. Background transition animations are allocated on demand, the hover tooltip delay uses `QObject.startTimer` with no heap allocation, and one-shot transition animations always use `DeleteWhenStopped`.
+3. **Prefer Qt's native mechanisms; do not build parallel ones**:
+   - The 16 `FluentStyleSheet` files that have no bare selectors and no generic ID conflicts are merged into a single managed block (`/* qfw:begin */ ... /* qfw:end */`) written to `QApplication.setStyleSheet()`. The remaining 18 non-promoted and custom styles attach a `StyleSheetBinding(parent=widget)` owned by the widget, updated by `(theme, color, fonts)` on Qt's native `StyleChange` / `Show`. This replaces the global stylesheet registry and `DirtyStyleSheetWatcher`.
+   - `BackgroundAnimationWidget` uses `changeEvent(EnabledChange | StyleChange | ThemeChange)` plus `showEvent` / `hideEvent`, with `self._backgroundColor is None` as the single unresolved state, and drops its self-installed `eventFilter` and its subscription to the global `qconfig.themeChanged`.
+   - `updateDynamicStyle(widget)` is changed in place to `style.unpolish` -> `style.polish` -> `update`, replacing every `setStyle(QApplication.style())` call in the library.
+   - The system colour scheme prefers Qt 6's `QGuiApplication.styleHints().colorScheme()` and `colorSchemeChanged` (falling back lazily to `darkdetect` when there is no `QGuiApplication`).
+   - `common/icon.py` keeps upstream's `QDomDocument` but imports it lazily inside functions (deferred together with `QSvgRenderer` to keep them out of startup). SVGs are read through `QResource` / `Path`, which have no `QObject` overhead, and for `:/` resources a single-level LRU cache of `QSvgRenderer` keyed by `(iconPath, indexes, attrs)` (cleared in `unload()`) removes the per-frame construction of `QFile` and `QSvgRenderer` on the `paintEvent` hot path.
+   - One-shot asynchronous callbacks all use the three-argument `QTimer.singleShot(ms, receiver, slot)`.
+   - Cross-hierarchy event filters are installed and removed in pairs in `showEvent` / `hideEvent`.
+4. **Clear boundaries; validation stops at the entry point**:
+   - The QFW fork is responsible only for lazy export of generic widgets, the `.rcc` and style engine, object lifecycle, and generic defects (it absorbs `unregisterRouter` and `patchStackedWidgetAnimation`). The Ghost Downloader host is responsible for startup order (`qconfig.load` -> `Application` -> `qfluentwidgets.load(app)`), destroying and rebuilding the window when it is closed to the tray, Win32 DWM / macOS Cocoa materials, `patchMaskDialogAnimation`, and the discipline of exact container selectors (`.MainWindow` / `.QWidget`).
+   - Parameter and resource validation stops at the `load(app)` entry point, and the internals trust the startup invariants. No shallow wrapper classes for a single caller, no compatibility aliases, and no redundant state variables that can be derived.
 
-## 延迟导入与资源瘦身
+## Lazy imports and smaller resources
 
-- **单层扁平延迟导入（`qfluentwidgets._symbols`）**：构建脚本纯 AST 静态生成 12 个 `__init__.py` 的单跳 `{symbol -> leafModule}` 映射，移除 `common/config.py` 导入期 Pro 横幅；仅读取 `qconfig` 时不拉入控件、`QtSvg`、`QtXml`、`QtSvgWidgets`、`.rcc` 与 `darkdetect`。
-- **二进制 `.rcc` 资源**：用 `pyside6-rcc --binary` 编译的 `_rc/resource.rcc` 替代 98,899 行 `_rc/resource.py`，由 `qfluentwidgets.load(app)` 显式注册、`unload()` 反注册；移除无用的 `PySide6.QtSvgWidgets` 导入。
+- **Single-level flat lazy import (`qfluentwidgets._symbols`)**: the build script statically generates, purely from the AST, a single-hop `{symbol -> leafModule}` map for the 12 `__init__.py` files, and the import-time Pro banner in `common/config.py` is removed. Reading only `qconfig` does not pull in widgets, `QtSvg`, `QtXml`, `QtSvgWidgets`, the `.rcc` or `darkdetect`.
+- **Binary `.rcc` resources**: `_rc/resource.rcc`, compiled with `pyside6-rcc --binary`, replaces the 98,899-line `_rc/resource.py`. It is registered explicitly by `qfluentwidgets.load(app)` and unregistered by `unload()`. The unused `PySide6.QtSvgWidgets` import is removed.
 
 ## Considered Options
 
-- **全量迁移至 QML（`FluentWinUI3`）**：重写成本高，且 D3D11 RHI 带来约 51 MB 驱动私有提交与 22-37 MB 显存，对非 UI 内存无帮助（见 [qml-vs-qwidgets-memory.md](../research/qml-vs-qwidgets-memory.md)）。
-- **彻底硬分叉或将 Button 家族改为 Python `paintEvent` 自绘**：抬高上游同步成本且 PySide6 高频 `paintEvent` / `QProxyStyle` 带来跨语言调用开销；保留 QSS 资产并守住容器精确选择器纪律可兼得纯 C++ 渲染与低维护面。
-- **在 `icon.py` 用 `xml.etree.ElementTree` 替代 `QDomDocument`**：实测 `ElementTree` 首次导入慢 20 倍（30.23 ms vs 1.47 ms），且上游 `qframelesswindow` 已必带 `Qt6Xml.dll`（连同 `QtXml.pyd` 共 360 KB），换解析器既省不下 DLL 又增大 diff 与序列化差异风险。
-- **散落按需懒加载 `resources.load()` 或内部遍布 `requireLoaded()` 校验**：前者在 6 个上游文件散布十余处样板，后者违背 "trust internals, validate at boundaries"；统一由 `load(app)` 在启动入口校验一次最简洁。
-- **公开 `FluentRuntime` / `AppScope` / `WindowScope` / `ResourceBundle` 等句柄或包装类**：单一调用方下均未通过 Deletion Test，直接收拢为 `load(app)` / `unload()` 两个扁平函数。
+- **Migrate everything to QML (`FluentWinUI3`)**: the rewrite cost is high, and the D3D11 RHI brings about 51 MB of driver-private commit and 22–37 MB of video memory while doing nothing for non-UI memory (see the same research note).
+- **A full hard fork, or changing the Button family to Python `paintEvent` self-drawing**: raises the cost of syncing with upstream, and high-frequency `paintEvent` / `QProxyStyle` in PySide6 adds cross-language call overhead. Keeping the QSS assets and holding to exact container selectors gives both pure C++ rendering and a small maintenance surface.
+- **Replace `QDomDocument` with `xml.etree.ElementTree` in `icon.py`**: measured, the first import of `ElementTree` is 20 times slower (30.23 ms vs 1.47 ms), and upstream `qframelesswindow` already requires `Qt6Xml.dll` (360 KB together with `QtXml.pyd`), so changing the parser saves no DLL while enlarging the diff and the risk of serialization differences.
+- **Scattered on-demand `resources.load()`, or `requireLoaded()` checks throughout the internals**: the first spreads a dozen or more pieces of boilerplate over 6 upstream files, and the second violates "trust internals, validate at boundaries". Validating once in `load(app)` at the startup entry point is the simplest.
+- **Public handle or wrapper classes such as `FluentRuntime` / `AppScope` / `WindowScope` / `ResourceBundle`**: with a single caller none of them passed the Deletion Test, so they were collapsed into the two flat functions `load(app)` / `unload()`.
 
 ## Consequences
 
-- Ghost Downloader 宿主在 `app/startup.py` 的 `loadResources(application)` 中显式调用 `qfluentwidgets.load(application)`，退出时由 `aboutToQuit` 自动执行 `unload()`；`app/view/qfw_patch.py` 删除 `unregisterRouter` 与 `patchStackedWidgetAnimation`。
-- 主仓与 `FeaturePack` 须遵守应用级 QSS 纪律：容器透明样式只能使用精确类选择器（`.QWidget` / `.MainWindow`）、对象 ID 选择器或 `setAutoFillBackground(False)`，禁止非限定 `setStyleSheet("background: transparent")`。
-- `scripts/deploy.py` 接入 Fork 时须同步三项 Nuitka 配置：`EXTRA_INCLUDE_PACKAGES` 加入 `"qfluentwidgets"`（确保独立 Publish 的 FeaturePack 可按需导入任意控件），配套 `--nofollow-import-to=qfluentwidgets.multimedia`（遵守 [ADR 0028](./0028-notice-sound-without-qtmultimedia.md)，避免带入 `QtMultimedia` 与 FFmpeg），以及 `dataArgs` 附带 `qfluentwidgets/_rc/resource.rcc`。
-- 上游升级时重跑 Fork 构建脚本再生 `_symbols.py` 与 `resource.rcc`，并以 `pytest` 验收：12 个包导出符号集与上游一致（仅多 `load` / `unload`）、16 份提升 `.qss` 无裸选择器、透明容器不击穿 Button 背景、显式 `load` / `unload` 与 `MainWindow` 关窗重建零泄漏。
-- 应用侧自身的 `--silence` 延迟创建主窗口与 TaskCard 视口对象池复用，留作独立任务推进，不混入本 Fork。
+- The Ghost Downloader host calls `qfluentwidgets.load(application)` explicitly in `loadResources(application)` in `app/startup.py`, and `unload()` runs automatically from `aboutToQuit` on exit. `unregisterRouter` and `patchStackedWidgetAnimation` are deleted from `app/view/qfw_patch.py`.
+- The main repository and every `FeaturePack` must follow the application-level QSS discipline: transparent container styles may only use exact class selectors (`.QWidget` / `.MainWindow`), object ID selectors, or `setAutoFillBackground(False)`. An unqualified `setStyleSheet("background: transparent")` is forbidden.
+- When `scripts/deploy.py` takes in the fork, three Nuitka settings must change together: `"qfluentwidgets"` is added to `EXTRA_INCLUDE_PACKAGES` (so that independently Published FeaturePacks can import any widget on demand), along with `--nofollow-import-to=qfluentwidgets.multimedia` (to honour [ADR 0028](./0028-notice-sound-without-qtmultimedia.md) and keep `QtMultimedia` and FFmpeg out), and `dataArgs` carries `qfluentwidgets/_rc/resource.rcc`.
+- On an upstream upgrade, rerun the fork's build script to regenerate `_symbols.py` and `resource.rcc`, and accept with `pytest`: the exported symbol set of the 12 packages matches upstream (with only `load` / `unload` added), the 16 promoted `.qss` files have no bare selectors, transparent containers do not punch through Button backgrounds, and explicit `load` / `unload` and closing and rebuilding `MainWindow` leak nothing.
+- The app's own deferred creation of the main window under `--silence` and reuse of a viewport object pool for TaskCards are left as separate work and are not mixed into this fork.
 
-## 版本号与打 Tag 规范
+## Version numbers and tagging rules
 
-- **版本与 Tag 格式**：采用四段版本号 `<upstream>.<N>` 与 `v` 前缀（如 `1.11.3.1` / `v1.11.3.1`），同步写入 `setup.py` 与 `qfluentwidgets/__init__.py`，保持分发包名 `PySide6-Fluent-Widgets` 不变；上游升级后重置末尾序号（如 `1.11.4.1`）。选择四段纯数字而非 `.postN`（PEP 440 限定其仅用于不改代码的打包小修）或 `+local`（PEP 440 禁止 `>=` 范围约束且 `+` 在 GitHub 归档 URL 中存在 `%2B` 转义问题），可同时满足 PEP 440、MacPorts `vercmp` 单调递增与 `livecheck` 自动识别（高于仓库继承的历史上游标签 `v1.7.0`）。
-- **发版与分支纪律**：仅在 `main` 上过检（`pytest`）后手动打不可变 Annotated Tag，绝不移动或重打已推送的 Tag；后续同步 `upstream/PySide6` 一律采用 `git merge` 合并进 `main`，避免 rebase 破坏历史 Tag 祖先链。因 `_symbols.py` 与 `_rc/resource.rcc` 已随 git 提交，MacPorts 侧直接以 `github.setup XiaoYouChR PyQt-Fluent-Widgets <version> v` 配合 `github.tarball_from archive` 拉取源码构建，暂不引入 CI 上传 Release sdist。
+- **Version and tag format**: a four-part version `<upstream>.<N>` with a `v` prefix (such as `1.11.3.1` / `v1.11.3.1`), written to both `setup.py` and `qfluentwidgets/__init__.py`, keeping the distribution name `PySide6-Fluent-Widgets` unchanged. After an upstream upgrade the last number resets (for example `1.11.4.1`). Four purely numeric parts were chosen over `.postN` (which PEP 440 restricts to packaging fixes that do not change code) and `+local` (PEP 440 forbids `>=` range constraints on it, and `+` has a `%2B` escaping problem in GitHub archive URLs). This satisfies PEP 440, increases monotonically under MacPorts `vercmp`, and is recognized automatically by `livecheck` (it is higher than the historical upstream tag `v1.7.0` inherited by the repository).
+- **Release and branch discipline**: an immutable annotated tag is created by hand only on `main` after the checks (`pytest`) pass, and a pushed tag is never moved or re-created. Later syncs of `upstream/PySide6` are always merged into `main` with `git merge`, so that a rebase does not break the ancestry of historical tags. Because `_symbols.py` and `_rc/resource.rcc` are committed to git, MacPorts builds from source directly with `github.setup XiaoYouChR PyQt-Fluent-Widgets <version> v` and `github.tarball_from archive`; uploading a release sdist from CI is not introduced for now.
