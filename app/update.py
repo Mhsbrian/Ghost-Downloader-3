@@ -5,7 +5,8 @@ import sys
 from app.platform.arch import MACHINE_ARCH
 from app.sources import Release, ReleaseAsset, Repo, fetchLatestRelease, probeDownloadUrl
 
-APP_REPO = Repo("XiaoYouChR/Ghost-Downloader-3", mirrors={"gitcode": "XiaoYouChR/Ghost-Downloader-3"})
+# This fork updates from its own releases: an upstream build would drop the Tunnel
+APP_REPO = Repo("Mhsbrian/Ghost-Downloader-3")
 
 
 def parseVersion(s: str) -> tuple[int, ...]:
