@@ -40,6 +40,7 @@ ALERT_MASK = (
 DHT_STATE_FILE = "bt_dht_state.dat"
 
 PROXY_SCHEMES = frozenset({"socks5", "socks5h"})
+WEBTORRENT_SCHEMES = ("ws://", "wss://")
 
 ERROR_ALERTS = (
     lt.file_error_alert,
@@ -94,6 +95,13 @@ def buildProxySettings() -> dict:
         "proxy_tracker_connections": True,
         "force_proxy": False,
     }
+
+
+def dropWebTorrentTrackers(trackers: list[str], tiers: list[int]) -> tuple[list[str], list[int]]:
+    # libtorrent reaches a WebTorrent tracker and its peers over WebSocket and WebRTC, which do not go
+    # through the proxy and ask a STUN server for this machine's public address
+    kept = [index for index, url in enumerate(trackers) if not url.startswith(WEBTORRENT_SCHEMES)]
+    return [trackers[index] for index in kept], [tiers[index] for index in kept if index < len(tiers)]
 
 
 def buildSettings() -> dict:
@@ -305,6 +313,8 @@ class BTSession:
         params.save_path = str(tempDir)
         params.storage_mode = lt.storage_mode_t.storage_mode_sparse
         params.flags |= lt.torrent_flags.default_dont_download
+        if cfg.isTunnelEnabled.value:
+            params.trackers, params.tracker_tiers = dropWebTorrentTrackers(params.trackers, params.tracker_tiers)
 
         with self._hold():
             hashes = params.info_hashes if params.ti is None else params.ti.info_hashes()
@@ -483,6 +493,9 @@ class BTSession:
             ltParams.flags &= ~lt.torrent_flags.sequential_download
         if params.trackers:
             ltParams.trackers = list(params.trackers)
+        if cfg.isTunnelEnabled.value:
+            ltParams.trackers, ltParams.tracker_tiers = dropWebTorrentTrackers(
+                ltParams.trackers, ltParams.tracker_tiers)
 
         hashes = ltParams.ti.info_hashes() if ltParams.ti is not None else ltParams.info_hashes
         stale = None
@@ -645,6 +658,12 @@ class BTSession:
     def _onSettingsChanged(self, *_) -> None:
         if self._session is not None:
             self._session.apply_settings(buildSettings())
+            if cfg.isTunnelEnabled.value:
+                for torrent in self._session.get_torrents():
+                    trackers = torrent.trackers()
+                    urls, _ = dropWebTorrentTrackers([tracker["url"] for tracker in trackers], [])
+                    if len(urls) != len(trackers):
+                        torrent.replace_trackers([tracker for tracker in trackers if tracker["url"] in urls])
 
 
 btSession = BTSession()

@@ -1,7 +1,8 @@
 """Stands in for the sing-box helper: a SOCKS5 server on the port and password the config names.
 
 It connects straight to the target, and appends every target to the file given as FAKE_SING_BOX_LOG,
-so a test can tell that a connection went through it.
+so a test can tell that a connection went through it. While a file named like that log plus ".offline"
+exists, its resolver stays silent, the way a VPN server that cannot be reached would.
 """
 import asyncio
 import json
@@ -25,7 +26,15 @@ async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, user
             writer.write(b"\x01\x01")
             return
         writer.write(b"\x01\x00")
-        _, _, _, kind = await reader.readexactly(4)
+        _, command, _, kind = await reader.readexactly(4)
+        if command == 3:
+            await reader.readexactly(6)
+            transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                Resolver, local_addr=("127.0.0.1", 0))
+            writer.write(b"\x05\x00\x00\x01" + bytes(4) + struct.pack(">H", transport.get_extra_info("sockname")[1]))
+            await reader.read()
+            transport.close()
+            return
         if kind == 1:
             host = socket.inet_ntoa(await reader.readexactly(4))
         else:
@@ -47,6 +56,17 @@ async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, user
         pass
     finally:
         writer.close()
+
+
+class Resolver(asyncio.DatagramProtocol):
+    """Answers every datagram, as the resolver inside a VPN that is up would."""
+
+    def connection_made(self, transport: asyncio.DatagramTransport) -> None:
+        self.transport = transport
+
+    def datagram_received(self, data: bytes, addr: tuple) -> None:
+        if not os.path.exists(os.environ["FAKE_SING_BOX_LOG"] + ".offline"):
+            self.transport.sendto(data, addr)
 
 
 async def run() -> None:

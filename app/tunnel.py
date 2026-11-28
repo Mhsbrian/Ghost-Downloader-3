@@ -287,7 +287,8 @@ def deleteProfile() -> None:
 
 def buildConfig(profile: Profile, port: int, password: str) -> dict:
     return {
-        "log": {"level": "warn", "timestamp": False},
+        # The helper reports every refused or timed-out connection as an error; only what stops it is kept
+        "log": {"level": "fatal", "timestamp": False},
         "dns": {
             "servers": [{**profile.dnsServer, "tag": "tunnel-dns"}, {"type": "local", "tag": "local"}],
             "final": "tunnel-dns",
@@ -298,7 +299,16 @@ def buildConfig(profile: Profile, port: int, password: str) -> dict:
         }],
         # The VPN server's own name is the one lookup that has to happen outside the Tunnel
         "endpoints": [{**profile.endpoint, "tag": "tunnel", "domain_resolver": "local"}],
-        "route": {"final": "tunnel", "default_domain_resolver": "tunnel-dns"},
+        "outbounds": [{"type": "direct", "tag": "loopback", "domain_resolver": "local"}],
+        "route": {
+            # This machine's own addresses cannot be reached through a VPN, and nothing sent to them leaves it
+            "rules": [
+                {"ip_cidr": ["127.0.0.0/8", "::1/128"], "outbound": "loopback"},
+                {"domain": ["localhost"], "outbound": "loopback"},
+            ],
+            "final": "tunnel",
+            "default_domain_resolver": "tunnel-dns",
+        },
     }
 
 

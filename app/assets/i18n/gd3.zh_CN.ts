@@ -4547,11 +4547,6 @@ http://example.com/{mp4,mkv}/video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../view/pages/setting_page.py" line="532"/>
-        <source>正在启动...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../view/pages/setting_page.py" line="534"/>
         <source>{0}。VPN 恢复前，下载不会绕过 VPN 进行</source>
         <translation type="unfinished"></translation>
@@ -4748,6 +4743,11 @@ http://example.com/{mp4,mkv}/video</source>
     <message>
         <location filename="../../view/pages/setting_page.py" line="513"/>
         <source>已连接 v{} (商店安装)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../view/pages/setting_page.py" line="532"/>
+        <source>正在连接 VPN...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

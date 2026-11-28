@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+from ipaddress import ip_address
 from dataclasses import dataclass
 from enum import StrEnum
 from secrets import token_hex
@@ -11,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from app.config.cfg import cfg
+from app.config.cfg import TUNNEL_USERNAME, cfg
 from app.models.task import TaskError, toTaskError
 from app.signal import BoundSignal, Signal
 from app.tunnel import buildConfig, loadProfile
@@ -23,6 +24,10 @@ if TYPE_CHECKING:
 
 OPEN_TIMEOUT = 15.0
 CLOSE_TIMEOUT = 5.0
+PROBE_TIMEOUT = 3.0
+PROBE_INTERVAL = 2.0
+# A DNS query for the root name servers: every resolver answers it
+PROBE_QUERY = b"\x67\x64\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01"
 
 
 class TunnelStatus(StrEnum):
@@ -53,6 +58,46 @@ async def isListening(port: int) -> bool:
     return True
 
 
+class ReplyWaiter(asyncio.DatagramProtocol):
+    def __init__(self) -> None:
+        self.replied = asyncio.get_running_loop().create_future()
+
+    def datagram_received(self, data: bytes, addr: tuple) -> None:
+        if not self.replied.done():
+            self.replied.set_result(None)
+
+
+async def probeResolver(port: int, password: str, resolver: str) -> bool:
+    """Ask the resolver inside the Tunnel one question through the helper's SOCKS5 UDP relay."""
+    writer = transport = None
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            username = TUNNEL_USERNAME.encode()
+            writer.write(b"\x05\x01\x02\x01" + bytes([len(username)]) + username
+                         + bytes([len(password)]) + password.encode()
+                         + b"\x05\x03\x00\x01" + bytes(6))
+            # method choice, auth result, then the reply whose last two bytes are the relay port
+            reply = await reader.readexactly(2 + 2 + 10)
+            if reply[3] != 0 or reply[5] != 0:
+                return False
+            address = ip_address(resolver)
+            waiter = ReplyWaiter()
+            transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                lambda: waiter, remote_addr=("127.0.0.1", int.from_bytes(reply[-2:], "big")))
+            transport.sendto(b"\x00\x00\x00" + (b"\x01" if address.version == 4 else b"\x04")
+                             + address.packed + (53).to_bytes(2, "big") + PROBE_QUERY)
+            await waiter.replied
+            return True
+    except (TimeoutError, OSError, asyncio.IncompleteReadError):
+        return False
+    finally:
+        if transport is not None:
+            transport.close()
+        if writer is not None:
+            writer.close()
+
+
 class Tunnel:
     stateChanged = Signal(object)
 
@@ -65,6 +110,7 @@ class Tunnel:
         self._helperPath = ""
         self._process: asyncio.subprocess.Process | None = None
         self._supervising: asyncio.Task | None = None
+        self._probing: asyncio.Task | None = None
         self._lock: asyncio.Lock | None = None
 
     @property
@@ -114,7 +160,8 @@ class Tunnel:
         cfg.set(cfg.tunnelPort, port)
         self._setState(TunnelState(TunnelStatus.STARTING))
         config = json.dumps(buildConfig(profile, port, password))
-        self._coroutineRunner.submit(self._run(config, self._helperPath, port), done=self._setState)
+        self._coroutineRunner.submit(self._run(config, self._helperPath, port, password,
+                                               profile.dnsServer.get("server", "")), done=self._setState)
 
     def _onRuntimeStatusChanged(self, status: RuntimeStatus) -> None:
         if status.runtimeId != self._runtime.runtimeId or status.isBusy or status.isInstalling:
@@ -128,17 +175,17 @@ class Tunnel:
         self._state = state
         self.stateChanged.emit(state)
 
-    async def _run(self, config: str = "", helperPath: str = "", port: int = 0,
-                   closed: TunnelState = TunnelState()) -> TunnelState:
+    async def _run(self, config: str = "", helperPath: str = "", port: int = 0, password: str = "",
+                   resolver: str = "", closed: TunnelState = TunnelState()) -> TunnelState:
         if self._lock is None:
             self._lock = asyncio.Lock()
         async with self._lock:
             await self._close()
             if not config:
                 return closed
-            return await self._open(config, helperPath, port)
+            return await self._open(config, helperPath, port, password, resolver)
 
-    async def _open(self, config: str, helperPath: str, port: int) -> TunnelState:
+    async def _open(self, config: str, helperPath: str, port: int, password: str, resolver: str) -> TunnelState:
         name = self._runtime.name
         try:
             process = await asyncio.create_subprocess_exec(
@@ -166,7 +213,18 @@ class Tunnel:
             await self._close()
             return TunnelState(TunnelStatus.FAILED, TaskError("{name} 启动超时，详情见日志", name=name))
         supervising.add_done_callback(lambda _: self._onExited(process, supervising))
-        return TunnelState(TunnelStatus.RUNNING)
+        if not resolver:
+            return TunnelState(TunnelStatus.RUNNING)
+        # WireGuard connects only when traffic arrives. The first question is asked here, so the status says
+        # running once the VPN server has answered and the first download does not wait for the handshake
+        self._probing = asyncio.create_task(self._probe(process, port, password, resolver))
+        return TunnelState(TunnelStatus.STARTING)
+
+    async def _probe(self, process: asyncio.subprocess.Process, port: int, password: str, resolver: str) -> None:
+        while not await probeResolver(port, password, resolver):
+            await asyncio.sleep(PROBE_INTERVAL)
+        if self._process is process:
+            self._coroutineRunner.post(self._setState, TunnelState(TunnelStatus.RUNNING))
 
     async def _supervise(self, process: asyncio.subprocess.Process) -> TunnelState:
         detail = ""
@@ -186,6 +244,9 @@ class Tunnel:
     async def _close(self) -> None:
         process, self._process = self._process, None
         supervising, self._supervising = self._supervising, None
+        probing, self._probing = self._probing, None
+        if probing is not None:
+            probing.cancel()
         if process is None:
             return
         if process.returncode is None:

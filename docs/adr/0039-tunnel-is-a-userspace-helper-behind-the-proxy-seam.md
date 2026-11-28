@@ -12,6 +12,9 @@ The Tunnel is a core service (`app/services/tunnel.py`), not a FeaturePack: it h
 - **The helper's config goes over stdin.** It contains the private key, so it is never written to disk. The Tunnel Profile itself is stored with owner-only permissions.
 - **The helper is pinned.** sing-box is installed as a Binary Runtime on first use (about 31 MB, not bundled), at one fixed version with a checksum per platform in `app/tunnel.py`. It handles the user's VPN keys, so it does not follow the latest release; moving the pin is a code change.
 - **BitTorrent and eD2k stop announcing the machine.** With the Tunnel on, libtorrent listens on loopback only (its listen sockets also carry DHT and uTP, so they can reach nothing but the Tunnel), UPnP, NAT-PMP and local peer discovery are off, and Kelpie's UPnP is off.
+- **WebTorrent is off while the Tunnel is on.** libtorrent reaches `ws://` and `wss://` trackers and their peers over WebSocket and WebRTC, which ignore the proxy and ask a STUN server for the machine's public address. Those trackers are removed when a torrent is added and from running torrents when the Tunnel is switched on.
+- **This machine's own addresses are reached directly.** Loopback addresses and `localhost` cannot be reached through a VPN, and nothing sent to them leaves the machine. LAN addresses still go through the Tunnel.
+- **Running means the VPN answered.** WireGuard connects only when traffic arrives, so after the helper is up the Tunnel asks the resolver inside the VPN one question through the helper, and stays in the starting state until it answers. OpenVPN with a server-pushed resolver connects when the helper starts and is not probed.
 - **The switch unlocks after the prerequisites.** Once the Tunnel is on, the helper's own download would have to go through it, so Settings only lets the user turn it on when the helper is installed and a Tunnel Profile is imported.
 - **A Tunnel Profile is translated, never executed.** `PreUp`, `up`, `down` and similar script lines are ignored. An OpenVPN option outside the supported set is rejected by name rather than silently dropped.
 
@@ -26,7 +29,7 @@ The Tunnel is a core service (`app/services/tunnel.py`), not a FeaturePack: it h
 
 - A connection already open when the Tunnel is switched keeps its route until it ends; the switch applies to connections opened afterwards.
 - BitTorrent and eD2k cannot accept incoming connections through the Tunnel, the same as through a Proxy.
-- The Tunnel status says the helper is running, not that the VPN server answered: WireGuard has no handshake until traffic flows. A wrong key or endpoint shows up as downloads timing out.
+- A wrong key or endpoint leaves the Tunnel in the starting state; it does not fail.
 - Android is not covered: its packaging lives outside this repository.
 - New user-interface strings are translated in `gd3.en_US.ts` in this fork, which departs from [ADR 0035](0035-crowdin-is-the-only-translation-writer.md) for these strings.
 - sing-box is GPL-3.0-or-later and is downloaded unmodified from its own releases; its licence asks that derivative works not use its name.

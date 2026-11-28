@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import socket
+from dataclasses import replace
 from pathlib import Path
 
 from aiohttp import web
@@ -54,6 +55,54 @@ def test_build_socks5_with_password(settingsForProxy):
 
     assert settings["proxy_type"] == lt.proxy_type_t.socks5_pw
     assert (settings["proxy_username"], settings["proxy_password"]) == ("user", "pass")
+
+
+def test_build_with_tunnel_keeps_sockets_on_loopback_and_router_untouched(monkeypatch):
+    monkeypatch.setattr(cfg.isTunnelEnabled, "value", True)
+    monkeypatch.setattr(cfg.tunnelPort, "value", 14380)
+    monkeypatch.setattr(cfg.tunnelPassword, "value", "secret")
+
+    settings = buildSettings()
+
+    assert settings["listen_interfaces"].startswith("127.0.0.1:")
+    assert not (settings["enable_upnp"] or settings["enable_natpmp"] or settings["enable_lsd"])
+    assert settings["proxy_type"] == lt.proxy_type_t.socks5_pw
+    assert (settings["proxy_hostname"], settings["proxy_port"]) == ("127.0.0.1", 14380)
+
+
+async def test_run_with_tunnel_drops_webtorrent_trackers(config, tmp_path):
+    cfg.set(cfg.isTunnelEnabled, True, save=False)
+    params = replace(buildParams(tmp_path), trackers=[
+        "wss://tracker.example/announce", "udp://tracker.example:6969/announce", "ws://tracker.example/announce"])
+    session = BTSession()
+    running = await startRun(session, "t1", params)
+    try:
+        urls = [tracker.url for tracker in session.trackers("t1")]
+
+        assert "udp://tracker.example:6969/announce" in urls
+        assert not [url for url in urls if url.startswith(("ws://", "wss://"))]
+    finally:
+        await cancelRun(running)
+        await session.close()
+
+
+async def test_enable_tunnel_drops_webtorrent_trackers_of_running_torrent(config, tmp_path):
+    params = replace(buildParams(tmp_path), trackers=[
+        "wss://tracker.example/announce", "udp://tracker.example:6969/announce"])
+    session = BTSession()
+    running = await startRun(session, "t1", params)
+    try:
+        assert "wss://tracker.example/announce" in [tracker.url for tracker in session.trackers("t1")]
+
+        cfg.set(cfg.isTunnelEnabled, True, save=False)
+        await asyncio.sleep(0.2)
+
+        urls = [tracker.url for tracker in session.trackers("t1")]
+        assert "udp://tracker.example:6969/announce" in urls
+        assert "wss://tracker.example/announce" not in urls
+    finally:
+        await cancelRun(running)
+        await session.close()
 
 
 @pytest.mark.parametrize("isEnabled", [True, False])

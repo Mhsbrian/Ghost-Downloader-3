@@ -4772,8 +4772,8 @@ Data will be copied to new location and the app will then exit. Please manually 
       <translation>Install the sing-box component (about 31 MB) and import a config file to turn this on. No administrator rights needed</translation>
     </message>
     <message>
-      <source>正在启动...</source>
-      <translation>Starting...</translation>
+      <source>正在连接 VPN...</source>
+      <translation>Connecting to the VPN...</translation>
     </message>
     <message>
       <source>{0}。VPN 恢复前，下载不会绕过 VPN 进行</source>

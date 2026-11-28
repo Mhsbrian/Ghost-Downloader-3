@@ -529,7 +529,7 @@ class SettingPage(QWidget):
         # unlocks only after the helper is installed and a profile is imported
         canEnable = bool(tunnelRuntime.path()) and profileFile() is not None
         if state.status == TunnelStatus.STARTING:
-            text = self.tr("正在启动...")
+            text = self.tr("正在连接 VPN...")
         elif state.status == TunnelStatus.FAILED:
             text = self.tr("{0}。VPN 恢复前，下载不会绕过 VPN 进行").format(toLocalizedError(state.error))
         elif state.status == TunnelStatus.RUNNING:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import signal
 import stat
@@ -131,6 +132,21 @@ async def test_enable_sends_fetch_through_tunnel(tunnel, startServer, helperLog,
     assert url.removeprefix("http://").removesuffix("/file") in helperLog.read_text().splitlines()
 
 
+async def test_enable_stays_starting_until_vpn_server_answers(tunnel, helperLog, tmp_path):
+    installHelper()
+    saveWireGuard(tmp_path)
+    offline = Path(f"{helperLog}.offline")
+    offline.touch()
+
+    cfg.set(cfg.isTunnelEnabled, True)
+    await waitUntil(lambda: helperLog.read_text().startswith("pid:"))
+    await asyncio.sleep(0.5)
+    assert tunnel.state.status == TunnelStatus.STARTING
+
+    offline.unlink()
+    await waitUntil(lambda: tunnel.state.status == TunnelStatus.RUNNING, timeout=10)
+
+
 async def test_enable_without_helper_blocks_fetch(tunnel, startServer, tmp_path):
     saveWireGuard(tmp_path)
     url = await startServer(targetHandler)
@@ -260,6 +276,8 @@ def test_build_config_resolves_names_and_routes_everything_inside_tunnel():
     config = buildConfig(parseWireGuard(WIREGUARD), 14380, "secret")
 
     assert config["route"]["final"] == "tunnel"
+    assert [rule["outbound"] for rule in config["route"]["rules"]] == ["loopback", "loopback"]
+    assert config["route"]["rules"][0]["ip_cidr"] == ["127.0.0.0/8", "::1/128"]
     assert config["dns"]["final"] == "tunnel-dns"
     assert config["dns"]["servers"][0] == {"type": "udp", "server": "10.2.0.1", "detour": "tunnel", "tag": "tunnel-dns"}
     assert config["inbounds"][0]["listen"] == "127.0.0.1"
