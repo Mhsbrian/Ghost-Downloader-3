@@ -83,7 +83,6 @@ jobs:
         with:
           files: |
             README.md
-            README_zh.md
           contributors_per_line: 8
           max_contributors: 32
           image_size: 64
@@ -95,16 +94,15 @@ jobs:
           branch: chore/crowdin-translations
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           delete-branch: true
-          title: "chore(i18n): 同步 Crowdin 译文"
-          commit-message: "chore(i18n): 同步 Crowdin 译文"
-          body: 由 i18n workflow 从 Crowdin 下载译文后自动生成。
+          title: "chore(i18n): sync Crowdin translations"
+          commit-message: "chore(i18n): sync Crowdin translations"
+          body: Generated automatically by the i18n workflow after downloading translations from Crowdin.
           add-paths: |
             app/assets/i18n/*
             app/assets/resources.qrc
             app/assets/resources.rcc
             browser_extension/app/public/_locales/**
             README.md
-            README_zh.md
 
       - name: Create Android translation pull request
         uses: peter-evans/create-pull-request@v8
@@ -114,8 +112,8 @@ jobs:
           branch: chore/crowdin-translations
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           delete-branch: true
-          title: "chore(i18n): 同步 Crowdin 译文"
-          commit-message: "chore(i18n): 同步 Crowdin 译文"
+          title: "chore(i18n): sync Crowdin translations"
+          commit-message: "chore(i18n): sync Crowdin translations"
           body: 由公开仓库的 i18n workflow 从 Crowdin 下载译文后自动生成。
           add-paths: |
             app/src/main/res/values*/strings*.xml

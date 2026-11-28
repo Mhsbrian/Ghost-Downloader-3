@@ -1,17 +1,16 @@
-# Kelpie 取代 goed2kd，放在新仓库
+# Kelpie replaces goed2kd and lives in a new repository
 
-eD2k 引擎、引擎进程和 Python 包统一改名为 Kelpie，放在新仓库 `XiaoYouChR/Kelpie`。
-`Python-eD2k` 停在 v0.2.4 并归档；新版 GD 只安装 Kelpie。
+The eD2k engine, the engine process and the Python package are all renamed Kelpie and live in a new repository, `XiaoYouChR/Kelpie`.
+`Python-eD2k` stops at v0.2.4 and is archived; new GD versions install only Kelpie.
 
 ## Considered Options
 
-- **原地改名 `Python-eD2k`**：旧版 GD 会顺着重定向拿到 Kelpie 的 latest release，找不到 `goed2kd-*` 资产，安装失败；
-  除非每次发版都永久附带别名资产。
-- **只给新引擎起名，其余保持原名**：用户在设置页、代码 import、发版资产里看到两套名字。
+- **Rename `Python-eD2k` in place**: older GD versions would follow the redirect to Kelpie's latest release, find no `goed2kd-*` assets, and fail to install, unless every release carried alias assets forever.
+- **Name only the new engine and keep the other names**: users would see two sets of names in the settings page, in code imports and in release assets.
 
 ## Consequences
 
-- 旧版 GD 继续安装 Python-eD2k v0.2.4（含写盘修复），永远不会遇到 Kelpie，所以 Kelpie 的协议从干净的 v1 开始。
-- Kelpie 第一版直接带自研引擎发布；GD 只迁移一次接口。
-- Kelpie 读取 goed2kd 写下的 `state.json`，数据目录 `ed2k_data` 不变；旧的 goed2kd 二进制不自动清理。
-- 版本检查由 Kelpie 的 Python 包在握手时完成，GD 不再自己比较版本。
+- Older GD versions keep installing Python-eD2k v0.2.4 (which includes the disk-write fix) and never meet Kelpie, so Kelpie's protocol starts from a clean v1.
+- Kelpie's first release ships with the in-house engine; GD migrates the interface only once.
+- Kelpie reads the `state.json` written by goed2kd and the data directory `ed2k_data` is unchanged. Old goed2kd binaries are not cleaned up automatically.
+- The version check is done by Kelpie's Python package at handshake; GD no longer compares versions itself.

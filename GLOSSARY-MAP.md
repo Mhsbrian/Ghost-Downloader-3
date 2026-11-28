@@ -2,11 +2,11 @@
 
 ## Contexts
 
-- [Ghost Downloader](./GLOSSARY.md)：桌面应用与共享的业务引擎
-- [Browser Extension](./browser_extension/GLOSSARY.md)：捕获页面资源并发送到桌面应用
-- [Compose](./android/GLOSSARY.md)：Android 端
+- [Ghost Downloader](./GLOSSARY.md): the desktop app and the shared business engine
+- [Browser Extension](./browser_extension/GLOSSARY.md): captures page resources and sends them to the desktop app
+- Compose (`android/GLOSSARY.md`): the Android client. It lives in the private Android repository and is not part of this one
 
 ## Relationships
 
-- **Browser Extension → Ghost Downloader**：共享 Resource 与 Task Options 的定义
-- **Compose → Ghost Downloader**：继承全部领域语言，只补充 Android 专有的术语
+- **Browser Extension → Ghost Downloader**: shares the definitions of Resource and Task Options
+- **Compose → Ghost Downloader**: inherits the whole domain language and adds only Android-specific terms

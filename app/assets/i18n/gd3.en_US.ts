@@ -4755,6 +4755,34 @@ Data will be copied to new location and the app will then exit. Please manually 
       <source>选择导出路径</source>
       <translation>Select Export Path</translation>
     </message>
+    <message>
+      <source>VPN</source>
+      <translation>VPN</translation>
+    </message>
+    <message>
+      <source>通过 VPN 下载</source>
+      <translation>Download through VPN</translation>
+    </message>
+    <message>
+      <source>只有 Ghost Downloader 的下载经由 VPN，无需管理员权限，也不改动系统网络设置</source>
+      <translation>Only Ghost Downloader's downloads use the VPN. No administrator rights, no system network changes</translation>
+    </message>
+    <message>
+      <source>先安装 sing-box 组件（约 31 MB）并导入配置文件，即可开启。无需管理员权限</source>
+      <translation>Install the sing-box component (about 31 MB) and import a config file to turn this on. No administrator rights needed</translation>
+    </message>
+    <message>
+      <source>正在连接 VPN...</source>
+      <translation>Connecting to the VPN...</translation>
+    </message>
+    <message>
+      <source>{0}。VPN 恢复前，下载不会绕过 VPN 进行</source>
+      <translation>{0}. Until the VPN is back, downloads will not go around it</translation>
+    </message>
+    <message>
+      <source>已启用，所有下载都经由 VPN</source>
+      <translation>On. Every download goes through the VPN</translation>
+    </message>
   </context>
   <context>
     <name>SideFileCard</name>
@@ -5632,6 +5660,50 @@ Data will be copied to new location and the app will then exit. Please manually 
       <source>不支持多层包裹的链接</source>
       <translation>Links wrapped in multiple layers are not supported</translation>
     </message>
+    <message>
+      <source>WireGuard 配置缺少 {name}</source>
+      <translation>The WireGuard config is missing {name}</translation>
+    </message>
+    <message>
+      <source>OpenVPN 配置缺少 {name}</source>
+      <translation>The OpenVPN config is missing {name}</translation>
+    </message>
+    <message>
+      <source>OpenVPN 配置引用了外部文件 {name}，请把内容内嵌到配置文件中</source>
+      <translation>The OpenVPN config refers to a separate file for {name}; embed its contents in the config file</translation>
+    </message>
+    <message>
+      <source>不支持 OpenVPN 的 {name} 选项</source>
+      <translation>The OpenVPN option {name} is not supported</translation>
+    </message>
+    <message>
+      <source>OpenVPN 配置需要用户名和密码</source>
+      <translation>The OpenVPN config needs a username and password</translation>
+    </message>
+    <message>
+      <source>不支持的 VPN 配置文件：{name}</source>
+      <translation>Unsupported VPN config file: {name}</translation>
+    </message>
+    <message>
+      <source>未导入 VPN 配置文件</source>
+      <translation>No VPN config file has been imported</translation>
+    </message>
+    <message>
+      <source>当前平台暂不支持一键安装 {name}: {platform}</source>
+      <translation>One-click install of {name} is not available on this platform: {platform}</translation>
+    </message>
+    <message>
+      <source>安装包校验失败，可能已损坏，请重试</source>
+      <translation>The download failed its checksum and may be corrupted. Please try again</translation>
+    </message>
+    <message>
+      <source>无法启动 {name}：{detail}</source>
+      <translation>Cannot start {name}: {detail}</translation>
+    </message>
+    <message>
+      <source>{name} 启动超时，详情见日志</source>
+      <translation>{name} took too long to start. See the log for details</translation>
+    </message>
   </context>
   <context>
     <name>TaskPage</name>
@@ -6426,6 +6498,56 @@ For manual import: Open YouTube and log in, press F12 to open Developer Tools, g
       <location filename="../../view/dialogs/task_draft.py" line="46"/>
       <source>添加任务</source>
       <translation>Add Task</translation>
+    </message>
+  </context>
+  <context>
+    <name>TunnelCredentialsDialog</name>
+    <message>
+      <source>VPN 账号</source>
+      <translation>VPN account</translation>
+    </message>
+    <message>
+      <source>此配置文件需要用户名和密码，它们会随配置文件一起保存在数据目录</source>
+      <translation>This config needs a username and password. They are stored with the config file in the data folder</translation>
+    </message>
+    <message>
+      <source>用户名</source>
+      <translation>Username</translation>
+    </message>
+    <message>
+      <source>密码</source>
+      <translation>Password</translation>
+    </message>
+  </context>
+  <context>
+    <name>TunnelProfileCard</name>
+    <message>
+      <source>VPN 配置文件</source>
+      <translation>VPN config file</translation>
+    </message>
+    <message>
+      <source>导入</source>
+      <translation>Import</translation>
+    </message>
+    <message>
+      <source>删除配置文件</source>
+      <translation>Delete config file</translation>
+    </message>
+    <message>
+      <source>导入 WireGuard (.conf) 或 OpenVPN (.ovpn) 配置文件，文件会复制到数据目录</source>
+      <translation>Import a WireGuard (.conf) or OpenVPN (.ovpn) config file. It is copied into the data folder</translation>
+    </message>
+    <message>
+      <source>已导入 {0} 配置</source>
+      <translation>{0} config imported</translation>
+    </message>
+    <message>
+      <source>选择 VPN 配置文件</source>
+      <translation>Choose a VPN config file</translation>
+    </message>
+    <message>
+      <source>导入失败</source>
+      <translation>Import failed</translation>
     </message>
   </context>
 </TS>

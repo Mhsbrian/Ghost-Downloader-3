@@ -1,13 +1,13 @@
-# Notice 直接使用 desktop-notifier 的类型
+# Notice uses desktop-notifier's types directly
 
-Notice 有两个送达渠道：Popup 和系统通知。两者共用同一个接口 `send(notification: Notification)`，参数直接用 desktop-notifier 的 `Notification`、`Button`、`Icon`、`Sound`，不另外定义 Notice 类型。这样系统通知渠道原样转交即可，没有转换代码；Popup 也和系统通知一样，按 desktop-notifier 的字段语义行事（例如 `timeout`：`-1` 跟随系统、`0` 不关闭、正数为秒数，与 freedesktop 规范一致）。
+A Notice has two delivery channels: Popup and system notification. Both share one interface, `send(notification: Notification)`, whose parameter uses desktop-notifier's `Notification`, `Button`, `Icon` and `Sound` directly; no separate Notice type is defined. The system notification channel can then pass it through unchanged with no conversion code, and Popup follows desktop-notifier's field semantics just as system notifications do (for example `timeout`: `-1` follows the system, `0` never closes, a positive number is seconds, consistent with the freedesktop specification).
 
 ## Considered Options
 
-- **自定义 Notice dataclass，两个 Adapter 各自转换**：字段与 `Notification` 几乎一一对应，多出一层纯转发。
+- **A custom Notice dataclass converted by each of the two Adapters**: its fields map almost one-to-one onto `Notification`, adding a layer of pure forwarding.
 
 ## Consequences
 
-- View 层（Popup）依赖第三方类型。导入只走 `desktop_notifier.common`，不触发后端加载。
-- Popup 忽略 `reply_field`、`attachment`、`thread`。
-- 同一个 `Notification` 可能在 asyncio 线程（系统通知）或 Qt 主线程（Popup）回调，所以回调只能做线程无关的事。
+- The View layer (Popup) depends on a third-party type. Imports go only through `desktop_notifier.common`, which does not load a backend.
+- Popup ignores `reply_field`, `attachment` and `thread`.
+- The callbacks of one `Notification` may run on the asyncio thread (system notification) or the Qt main thread (Popup), so callbacks may only do thread-independent things.

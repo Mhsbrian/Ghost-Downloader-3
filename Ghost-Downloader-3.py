@@ -134,7 +134,7 @@ def startApp(application: Application, primaryInstance: PrimaryInstance, isSilen
     def createWindow() -> MainWindow:
         nonlocal window
         from app.view.windows.main_window import MainWindow
-        window = MainWindow(taskService, featureService, browserService, engine.browserListener, engine.aria2RpcListener, engine.categoryService, speedMeter, coroutineRunner, plan, updateService)
+        window = MainWindow(taskService, featureService, browserService, engine.browserListener, engine.aria2RpcListener, engine.tunnel, engine.runtimeStatusService, engine.categoryService, speedMeter, coroutineRunner, plan, updateService)
         window.destroyed.connect(onWindowDestroyed)
         return window
 

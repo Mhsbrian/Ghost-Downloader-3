@@ -15,6 +15,7 @@ from qfluentwidgets import (
     RadioButton, ComboBox, LineEdit, ToolButton, ToolTipFilter,
     PrimaryPushButton, InfoBar, InfoBarPosition,
     IconWidget, CheckBox, SwitchButton, IndicatorPosition,
+    MessageBoxBase, PasswordLineEdit, PushButton, SubtitleLabel,
 )
 
 from app.view.components.setting_card_group import CollapsibleSettingCard
@@ -916,6 +917,101 @@ class SelectFileCard(SettingCard):
         cfg.set(self._configItem, path)
         self.setContent(path or self._hint)
         self.pathChanged.emit(path)
+
+
+class TunnelProfileCard(SettingCard):
+    profileChanged = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(FluentIcon.CERTIFICATE, self.tr("VPN 配置文件"), "", parent)
+        self._initWidget()
+        self._initLayout()
+        self._bind()
+        self._refresh()
+
+    def _initWidget(self) -> None:
+        self.importButton = PushButton(self.tr("导入"), self)
+        self.deleteButton = ToolButton(FluentIcon.DELETE, self)
+        self.deleteButton.setToolTip(self.tr("删除配置文件"))
+        self.deleteButton.installEventFilter(ToolTipFilter(self.deleteButton))
+
+    def _initLayout(self) -> None:
+        self.hBoxLayout.addWidget(self.importButton, 0, Qt.AlignmentFlag.AlignRight)
+        self.hBoxLayout.addSpacing(8)
+        self.hBoxLayout.addWidget(self.deleteButton, 0, Qt.AlignmentFlag.AlignRight)
+        self.hBoxLayout.addSpacing(16)
+
+    def _bind(self) -> None:
+        self.importButton.clicked.connect(self._onImportClicked)
+        self.deleteButton.clicked.connect(self._onDeleteClicked)
+
+    def _refresh(self) -> None:
+        from app.tunnel import profileFile
+
+        path = profileFile()
+        if path is None:
+            self.setContent(self.tr("导入 WireGuard (.conf) 或 OpenVPN (.ovpn) 配置文件，文件会复制到数据目录"))
+        else:
+            self.setContent(self.tr("已导入 {0} 配置").format("OpenVPN" if path.suffix == ".ovpn" else "WireGuard"))
+        self.deleteButton.setVisible(path is not None)
+
+    def _onImportClicked(self) -> None:
+        from pathlib import Path
+        from app.tunnel import needsCredentials, saveProfile
+
+        path, _ = QFileDialog.getOpenFileName(
+            self.window(), self.tr("选择 VPN 配置文件"), "", "WireGuard / OpenVPN (*.conf *.ovpn)")
+        if not path:
+            return
+        try:
+            username, password = "", ""
+            if needsCredentials(Path(path)):
+                dialog = TunnelCredentialsDialog(self.window())
+                isConfirmed = dialog.exec()
+                username, password = dialog.usernameEdit.text(), dialog.passwordEdit.text()
+                dialog.deleteLater()
+                if not isConfirmed:
+                    return
+            saveProfile(Path(path), username, password)
+        except Exception as e:
+            InfoBar.error(
+                self.tr("导入失败"), toLocalizedError(toTaskError(e)),
+                duration=-1, position=InfoBarPosition.TOP, parent=self.window(),
+            )
+            return
+        self._refresh()
+        self.profileChanged.emit()
+
+    def _onDeleteClicked(self) -> None:
+        from app.tunnel import deleteProfile
+
+        deleteProfile()
+        self._refresh()
+        self.profileChanged.emit()
+
+
+class TunnelCredentialsDialog(MessageBoxBase):
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._initWidget()
+        self._initLayout()
+
+    def _initWidget(self) -> None:
+        self.titleLabel = SubtitleLabel(self.tr("VPN 账号"), self)
+        self.hintLabel = CaptionLabel(self.tr("此配置文件需要用户名和密码，它们会随配置文件一起保存在数据目录"), self)
+        self.hintLabel.setWordWrap(True)
+        self.usernameEdit = LineEdit(self)
+        self.usernameEdit.setPlaceholderText(self.tr("用户名"))
+        self.passwordEdit = PasswordLineEdit(self)
+        self.passwordEdit.setPlaceholderText(self.tr("密码"))
+        self.widget.setMinimumWidth(400)
+
+    def _initLayout(self) -> None:
+        self.viewLayout.addWidget(self.titleLabel)
+        self.viewLayout.addWidget(self.hintLabel)
+        self.viewLayout.addWidget(self.usernameEdit)
+        self.viewLayout.addWidget(self.passwordEdit)
 
 
 class RuntimeCard(SettingCard):

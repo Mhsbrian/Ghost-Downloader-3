@@ -13,6 +13,8 @@ from app.services.name_conflict_queue import NameConflictQueue
 from app.services.runtime_status import RuntimeStatusService
 from app.services.speed_meter import SpeedMeter
 from app.services.task_service import NameConflictChoice, TaskService
+from app.services.tunnel import Tunnel
+from app.tunnel import tunnelRuntime
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,6 +40,7 @@ class Engine:
                                                    coroutineRunner.post)
         self.taskService.nameConflicted.connect(self.nameConflictQueue.add)
         self.runtimeStatusService = RuntimeStatusService(coroutineRunner)
+        self.tunnel = Tunnel(coroutineRunner, tunnelRuntime, self.runtimeStatusService.statusChanged)
         self.featureService = FeatureService(self.taskService, self.categoryService, coroutineRunner,
                                              self.runtimeStatusService)
 
@@ -52,6 +55,7 @@ class Engine:
                                              isEnabled=cfg.isAria2RpcEnabled, port=cfg.aria2RpcPort)
 
     def start(self) -> None:
+        self.tunnel.start()
         self.taskService.resumeSaved()
         self.featureService.activate()
         self.browserListener.start()
@@ -64,4 +68,5 @@ class Engine:
         self.browserListener.stop()
         self.aria2RpcListener.stop()
         self.featureService.deactivate()
+        self.tunnel.stop()
         self.taskService.flush()

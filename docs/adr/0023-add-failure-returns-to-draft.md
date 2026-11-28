@@ -1,15 +1,15 @@
-# Task 加入失败由 `add` 的调用方处理，并退回 Task Draft
+# A failed Task add is handled by the caller of `add` and returns to the Task Draft
 
-Output Folder 无法创建时，`TaskService.add` 把 `OSError` 转成 `TaskError` 抛出，不发信号；由应用内调用 `add` 的模块决定怎么恢复：Task Draft 留下失败的 Draft Item，Browser Service、aria2 RPC 和更新包下载把 Task 连同原因送进 Task Draft，CLI 在终端报错。
-用户期望的是知道原因、换个目录重试，而不必重做已经做过的操作；只有调用方知道失败后该退回哪里，所以由调用方处理（#152）。
+When the Output Folder cannot be created, `TaskService.add` converts the `OSError` into a `TaskError` and raises it, without emitting a signal. The in-app module that called `add` decides how to recover: the Task Draft keeps the failed Draft Item; Browser Service, aria2 RPC and the update-package download send the Task, together with the reason, into the Task Draft; the CLI reports the error in the terminal.
+What users expect is to learn the reason and retry with another folder without redoing what they have already done. Only the caller knows where to return to after a failure, so the caller handles it (#152).
 
 ## Considered Options
 
-- **TaskService 发广播信号，View 弹 InfoBar**：订阅者分不清是哪个调用方，只能丢掉 Task 再提示，草稿里粘贴、解析过的链接随之丢失。
-- **浏览器扩展收到失败后放行，让浏览器自己下载**：不可行。扩展把下载交给桌面端之前已经取消了浏览器下载，交接失败无法退回。
+- **TaskService broadcasts a signal and the View shows an InfoBar**: subscribers cannot tell which caller it was, so all they can do is drop the Task and show a message, and the links pasted and parsed in the draft are lost with it.
+- **The browser extension lets the download through on failure so the browser downloads it itself**: not feasible. The extension has already cancelled the browser download before handing it to the desktop app, so a failed handover cannot be reverted.
 
 ## Consequences
 
-- 新增 Task 加入入口时，必须处理 `TaskError`。
-- 同步完成的操作失败时抛出 `TaskError`，由调用方处理；`edit` 这类要等 Task 停下才执行的操作，调用方届时已不在，改发 `editFailed` 信号。与 parse 的做法一致。
-- 配置层不再创建目录；Default Folder 和 Recent Folders 不因文件夹暂时不存在而被改动。
+- Any new entry point that adds a Task must handle `TaskError`.
+- An operation that completes synchronously raises `TaskError` on failure for the caller to handle. For operations like `edit` that run only once the Task has stopped, the caller is gone by then, so an `editFailed` signal is emitted instead. This matches what parse does.
+- The config layer no longer creates directories; the Default Folder and Recent Folders are not altered because a folder is temporarily missing.

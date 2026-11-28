@@ -1,15 +1,24 @@
-# 线程归属：D 拥有服务状态，L 拥有 socket，J 只经 request 进入
+# Thread ownership: D owns service state, L owns sockets, J enters only through request
 
-Dispatcher 线程 D（桌面是 Qt 主线程，Android 上就是 loop 线程）拥有全部服务状态，`cfg.set` 只在 D 上调用；
-loop 线程 L 拥有 socket、连接和协程；Android 的 JVM 线程 J 不拥有任何状态，所有 engine 调用只经 `request` 这一个入口切到 D。
-de-Qt 之后 bind 在 D、close 在 L，JVM 线程直接改 `_sessions`、`_pendingPair`、TaskService，稳定性因此大幅下降。
+The dispatcher thread D (the Qt main thread on desktop; the loop thread itself on Android)
+owns all service state, and `cfg.set` is only called on D. The loop thread L owns sockets,
+connections and coroutines. Android's JVM thread J owns no state; every engine call switches
+to D through a single entry point, `request`.
+After the de-Qt work, bind happened on D and close on L, and JVM threads modified
+`_sessions`, `_pendingPair` and TaskService directly; stability dropped sharply as a result.
 
 ## Considered Options
 
-- **每个 engine 方法自己切线程**（装饰器或 `run_coroutine_threadsafe().result()`）：漏掉一个就是一个竞态，draft 方法各自为政正是这个病。
-- **给服务加锁**：锁住的是症状；Signal 同步 emit 会把锁带进 View 和其他服务。
+- **Each engine method switches threads itself** (a decorator, or
+  `run_coroutine_threadsafe().result()`): every one that is missed is a race, and the draft
+  methods each doing it their own way is exactly this problem.
+- **Add locks to the services**: that locks the symptom. Signals emit synchronously, which
+  would carry the lock into Views and other services.
 
 ## Consequences
 
-- J 阻塞等待 L 执行完调用，与原来 draft 方法的 `.result()` 等价；engine 方法不得在 L 上再阻塞等 L，需要等待的写成 `async`。
-- Loopback Server 的启停不需要状态机：socket 操作全在 L 上按提交顺序发生，`stop(); start()` 在同一个 tick 内也正确。
+- J blocks until L has executed the call, which is equivalent to the `.result()` the draft
+  methods used. An engine method must not block on L while waiting for L; anything that needs
+  to wait is written as `async`.
+- Starting and stopping the Loopback Server needs no state machine: all socket operations
+  happen on L in submission order, so `stop(); start()` is correct even within one tick.

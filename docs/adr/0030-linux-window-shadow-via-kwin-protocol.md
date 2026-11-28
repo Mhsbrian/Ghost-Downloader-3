@@ -1,20 +1,20 @@
-# Linux 窗口阴影只走 KWin 的阴影协议
+# Linux window shadows use only KWin's shadow protocol
 
-Linux 上的窗口都是无边框窗口（qframelesswindow 设了 `FramelessWindowHint`），合成器不给它们画装饰，也就没有阴影。我们改用 KWin 专有的阴影协议：Wayland 上是 `org_kde_kwin_shadow`，X11（含 XWayland）上是窗口属性 `_KDE_NET_WM_SHADOW`。两者都是把 8 块阴影贴图交给 KWin，由它画在窗口外面。窗口几何不变，贴边、分屏、最大化都由合成器照常处理。这与 KDE 自己的 `KWindowShadow` 在两个平台上的做法相同（Breeze 的菜单阴影就是这样实现的）。外观固定照搬 Breeze 默认的 Large 档，不读 `breezerc`。
+All windows on Linux are frameless (qframelesswindow sets `FramelessWindowHint`), so the compositor draws no decoration for them and therefore no shadow. We use KWin's proprietary shadow protocol instead: `org_kde_kwin_shadow` on Wayland, and the window property `_KDE_NET_WM_SHADOW` on X11 (including XWayland). Both hand eight shadow textures to KWin, which draws them outside the window. Window geometry is unchanged, and snapping, tiling and maximizing are handled by the compositor as usual. This is what KDE's own `KWindowShadow` does on both platforms (Breeze's menu shadows are implemented this way). The appearance is a fixed copy of Breeze's default Large setting; `breezerc` is not read.
 
-Wayland 上要求注册表里存在 `org_kde_kwin_shadow_manager`，X11 上要求根窗口的 `_NET_SUPPORTED` 里有 `_KDE_NET_WM_SHADOW`，满足才生效。GNOME、wlroots 系和其他 X11 窗口管理器维持没有阴影。目前只有 KWin 支持这两种机制；以后有别的合成器支持，会自动生效。
+It takes effect only if, on Wayland, `org_kde_kwin_shadow_manager` exists in the registry, or on X11, `_KDE_NET_WM_SHADOW` is in the root window's `_NET_SUPPORTED`. GNOME, the wlroots family and other X11 window managers continue to have no shadow. At present only KWin supports these two mechanisms; if another compositor adds support later, it will work automatically.
 
-PySide6 不提供取窗口 `wl_surface` 的接口，系统里的 KF6 `KWindowShadow` 又链接系统 Qt，与 PySide6 自带的 Qt 冲突，所以只能用 ctypes 调 Qt 私有符号（与 ADR 0019 同理）：先用 `QWindow::resolveInterface("QWaylandWindow", 1)` 取得私有接口，它是 `QtWaylandClient::QWaylandWindow` 的首个基类，指针可以直接作为 `this` 调用 `QWaylandWindow::wlSurface()`。缺少符号时只记一条警告，不画阴影。X11 不需要私有符号：xcb 连接取自公开的 `QX11Application`，窗口 id 就是 `winId()`。
+PySide6 offers no way to get a window's `wl_surface`, and the system's KF6 `KWindowShadow` links against the system Qt, which conflicts with the Qt bundled in PySide6. So the only option is to call private Qt symbols through ctypes (the same reasoning as ADR 0019): first get the private interface with `QWindow::resolveInterface("QWaylandWindow", 1)`; it is the first base class of `QtWaylandClient::QWaylandWindow`, so the pointer can be used directly as `this` to call `QWaylandWindow::wlSurface()`. If a symbol is missing, one warning is logged and no shadow is drawn. X11 needs no private symbols: the xcb connection comes from the public `QX11Application`, and the window id is `winId()`.
 
 ## Considered Options
 
-- **自绘阴影**：开启透明背景，在窗口四周留出透明边距自己画阴影。X11 上这是 GTK 的做法，再用 `_GTK_FRAME_EXTENTS` 告诉窗口管理器边距多宽，跨窗口管理器通用，但没有合成器时会出问题。Wayland 下必须调用 `xdg_surface.set_window_geometry` 告诉合成器窗口实际在哪，而 Qt 只在私有的 `setCustomMargins` 里调用它；不告诉的话，贴边和分屏会把透明边距算进窗口，留出一圈缝。GNOME 下也只能走这条路。
-- **改用系统标题栏**：KDE 会画原生边框和阴影，但 Fluent 标题栏和挂在上面的搜索框都要放弃，与 Windows、macOS 的观感也不再一致。
-- **Plasma 6.8 的"Window manager draws titlebar, frame, and shadows"窗口规则**：在 Wayland 上不会自动生效，需要用户手动配置，也没有让客户端主动申请的协议。
-- **同时自绘圆角**：Linux 上没有让合成器裁圆角的协议，只能自绘，与上面放弃自绘阴影的理由相同。窗口保持直角。
+- **Draw the shadow ourselves**: enable a translucent background and leave a transparent margin around the window in which to draw the shadow. On X11 this is what GTK does, with `_GTK_FRAME_EXTENTS` telling the window manager how wide the margin is; it works across window managers but breaks without a compositor. On Wayland it requires calling `xdg_surface.set_window_geometry` to tell the compositor where the window really is, and Qt only calls that from the private `setCustomMargins`. Without it, snapping and tiling count the transparent margin as part of the window and leave a gap all round. On GNOME this is the only route.
+- **Switch to the system title bar**: KDE would draw a native frame and shadow, but the Fluent title bar and the search box attached to it would have to go, and the look would no longer match Windows and macOS.
+- **Plasma 6.8's "Window manager draws titlebar, frame, and shadows" window rule**: it does not apply automatically on Wayland, the user has to configure it by hand, and there is no protocol for a client to request it.
+- **Draw rounded corners ourselves as well**: Linux has no protocol for asking the compositor to clip rounded corners, so they would have to be self-drawn, which is rejected for the same reason as the self-drawn shadow above. Windows keep square corners.
 
 ## Consequences
 
-- 升级 PySide6 后，如果 Linux 上的阴影消失，先查日志里有没有符号加载失败的警告。
-- Wayland 上 Qt 隐藏窗口时会回收 `wl_surface`，所以阴影在 `Hide` 时销毁，在下一次 `Expose` 时重建。X11 窗口 id 在隐藏和显示之间不变，属性设一次即可；如果以后要重建平台窗口（比如改窗口标志），需要重新设置。
-- 验证要在 KDE 上手动做，Wayland 和 X11 各跑一遍（X11 用 `QT_QPA_PLATFORM=xcb` 启动即可）：主窗口和对话框都有阴影；隐藏后再显示，阴影还在；最大化、贴边、分屏时窗口不留缝；在 GNOME 下启动不报错。
+- If shadows disappear on Linux after a PySide6 upgrade, first check the log for a symbol-loading warning.
+- On Wayland, Qt reclaims the `wl_surface` when a window is hidden, so the shadow is destroyed on `Hide` and rebuilt on the next `Expose`. An X11 window id does not change between hide and show, so setting the property once is enough; if the platform window is ever recreated (by changing window flags, for example), it must be set again.
+- Verification is manual on KDE, once on Wayland and once on X11 (start with `QT_QPA_PLATFORM=xcb` for X11): the main window and dialogs both have shadows; the shadow is still there after hiding and showing again; no gap is left when maximized, snapped or tiled; and starting under GNOME raises no error.

@@ -23,6 +23,7 @@ IDLE_CLOSE_DELAY = 300.0
 LIVE_SETTINGS = (
     cfg.isSpeedLimitEnabled, cfg.speedLimitation,
     ed2kConfig.uploadRateLimit, ed2kConfig.enableKad, ed2kConfig.enableUpnp, cfg.proxyServer,
+    cfg.isTunnelEnabled, cfg.tunnelPort,
 )
 
 
@@ -30,7 +31,8 @@ def buildSettings() -> Settings:
     return Settings(
         port=ed2kConfig.listenPort.value,
         enableKad=ed2kConfig.enableKad.value,
-        enableUpnp=ed2kConfig.enableUpnp.value,
+        # With the Tunnel on, the router is never asked to forward a port to this machine
+        enableUpnp=ed2kConfig.enableUpnp.value and not cfg.isTunnelEnabled.value,
         serverLists=tuple(serverList.paths()),
         nodeLists=tuple(nodeList.paths()),
         downloadRateLimit=cfg.speedLimitation.value if cfg.isSpeedLimitEnabled.value else 0,

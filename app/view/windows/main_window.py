@@ -42,7 +42,9 @@ if TYPE_CHECKING:
     from app.services.category_service import CategoryService
     from app.services.coroutine_runner import CoroutineRunner
     from app.services.plan import Plan
+    from app.services.runtime_status import RuntimeStatusService
     from app.services.speed_meter import SpeedMeter
+    from app.services.tunnel import Tunnel
     from app.services.feature_service import FeatureService
     from app.services.task_service import TaskService
     from app.services.update_service import UpdateInfo, UpdateService
@@ -90,6 +92,8 @@ class MainWindow(MSFluentWindow):
         browserService: BrowserService,
         browserListener: PortListener,
         aria2RpcListener: PortListener,
+        tunnel: Tunnel,
+        runtimeStatusService: RuntimeStatusService,
         categoryService: CategoryService,
         speedMeter: SpeedMeter,
         coroutineRunner: CoroutineRunner,
@@ -108,6 +112,8 @@ class MainWindow(MSFluentWindow):
         self._browserService = browserService
         self._browserListener = browserListener
         self._aria2RpcListener = aria2RpcListener
+        self._tunnel = tunnel
+        self._runtimeStatusService = runtimeStatusService
         self._categoryService = categoryService
         self._coroutineRunner = coroutineRunner
         self._speedMeter = speedMeter
@@ -180,6 +186,7 @@ class MainWindow(MSFluentWindow):
         from app.view.pages.setting_page import SettingPage
         self._showPage("SettingPage", lambda: SettingPage(
             self._featureService, self._browserService, self._browserListener, self._aria2RpcListener,
+            self._tunnel, self._runtimeStatusService,
             self._coroutineRunner, self._categoryService, self._taskService,
             self._updateService, parent=self,
         ))

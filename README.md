@@ -1,6 +1,7 @@
-<h4 align="right">
-  <a href="README_zh.md">简体中文</a> | English
-</h4>
+> [!NOTE]
+> **This is a fork of [XiaoYouChR/Ghost-Downloader-3](https://github.com/XiaoYouChR/Ghost-Downloader-3).** It adds an optional in-app VPN: import a WireGuard (`.conf`) or OpenVPN (`.ovpn`) file in Settings and every download goes through it, with no administrator rights and no effect on the rest of the system. See [ADR 0039](docs/adr/0039-tunnel-is-a-userspace-helper-behind-the-proxy-seam.md) for how it works.
+>
+> Versions are the upstream version plus a fork revision: `4.6.1.1` is upstream `4.6.1`, first fork release. Builds are on this fork's [Releases](https://github.com/Mhsbrian/Ghost-Downloader-3/releases) page; everything below is upstream's README.
 
 <table>
   <thead>

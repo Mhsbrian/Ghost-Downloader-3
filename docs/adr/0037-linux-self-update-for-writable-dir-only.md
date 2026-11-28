@@ -1,15 +1,15 @@
-# Linux 应用内自更新仅覆盖可写目录安装
+# In-app self-update on Linux covers only installs in a writable directory
 
-Linux 官方发布仅保留 `.tar.xz`（配合 `scripts/install.sh` 或手动解压到用户目录）与 `.AppImage`，另有社区维护的 AUR 等系统包。我们在 `UpdateService.canSelfUpdate()` 中收口自更新能力判断：Linux 上仅当 `updater` 二进制存在、未处于 `APPIMAGE` 环境、且 `App Dir` 与其父目录均对当前用户可写时，才启用与 Windows / macOS 一致的应用内自更新（优先 HDiffPatch 目录增量 `Patch`，跨版本自动回退全量 `.tar.xz`）；其余形态（`.AppImage`、只读系统目录、源码运行）统一回退到下载发布包。
+Official Linux releases are now only `.tar.xz` (used with `scripts/install.sh` or extracted by hand into a user directory) and `.AppImage`; there are also community-maintained system packages such as the AUR one. The decision on whether self-update is available is gathered into `UpdateService.canSelfUpdate()`. On Linux, in-app self-update as on Windows / macOS is enabled only when the `updater` binary exists, the process is not in an `APPIMAGE` environment, and both the `App Dir` and its parent directory are writable by the current user (preferring an HDiffPatch directory-level incremental `Patch`, and falling back automatically to the full `.tar.xz` across versions). Every other form (`.AppImage`, a read-only system directory, running from source) falls back to downloading the release package.
 
 ## Considered Options
 
-- **为 `.AppImage` 增加单文件原地替换**：需要在 `versions.json`、`UpdateService` 与 `updater.c` 各增加一条单文件分支，无法复用目录级 HDiffPatch 补丁，且用户选择 `.AppImage` 本身即偏好免安装单文件管理。
-- **通过 `pkexec` 提权更新只读系统目录**：官方已停止发布 `.deb`，只读系统目录基本来自发行版包管理器（如 AUR），应用绕过包管理器强行覆写 `/usr` 会破坏包数据库；同时提权后在 Wayland/D-Bus 会话下重新拉起 GUI 进程极易丢失会话环境变量。
-- **Linux 仅做全量 `.tar.xz` 自更新、不生成增量 `Patch`**：全量包约 70 MB，而目录增量 `Patch` 通常不足 10 MB；`UpdateService`、`updater.c` 与 `finalize` 已有完整的增量链路，接入 `hdiffz` / `hpatchz` 的额外维护成本极低。
+- **Add in-place single-file replacement for `.AppImage`**: it needs one more single-file branch in each of `versions.json`, `UpdateService` and `updater.c`, cannot reuse the directory-level HDiffPatch patches, and a user who chooses `.AppImage` already prefers managing a single install-free file.
+- **Elevate with `pkexec` to update a read-only system directory**: official `.deb` releases have stopped, so read-only system directories essentially come from a distribution's package manager (such as the AUR), and an app that bypasses the package manager to overwrite `/usr` breaks the package database. Relaunching a GUI process after elevation in a Wayland/D-Bus session also loses session environment variables very easily.
+- **Full `.tar.xz` self-update only on Linux, with no incremental `Patch`**: the full package is about 70 MB while a directory-level `Patch` is usually under 10 MB. `UpdateService`, `updater.c` and `finalize` already have a complete incremental chain, so the extra maintenance cost of plugging in `hdiffz` / `hpatchz` is very low.
 
 ## Consequences
 
-- `build-ubuntu` 在 `Build .AppImage` 之后再编译并装入 `updater`、`hpatchz` 与 `logo.png`，保证 `.AppImage` 不夹带无效的更新器二进制，同时让 `hdiffz` 直接对齐 `.tar.xz` 内容。
-- `Updater` 在 Linux 上保持单一职责，仅负责 `App Dir` 的 `Patch`、`Install`（优先 `renameat2(RENAME_EXCHANGE)` 原子交换，不支持时回退两步 `moveDir`）与重启，不触碰 XDG `.desktop` 与图标文件。
-- 首次携带 `updater` 的版本发布前，旧版（如 `v4.5.11`）用户仍通过 `install.sh` 或手动覆盖升级；升入该版本后，后续版本即可直接在应用内完成自更新。
+- `build-ubuntu` compiles and adds `updater`, `hpatchz` and `logo.png` after `Build .AppImage`, so the `.AppImage` carries no useless updater binary, and `hdiffz` lines up directly with the contents of the `.tar.xz`.
+- On Linux the `Updater` keeps a single responsibility: `Patch` and `Install` of the `App Dir` (preferring an atomic swap with `renameat2(RENAME_EXCHANGE)`, and falling back to a two-step `moveDir` where that is unsupported) and restart. It does not touch XDG `.desktop` or icon files.
+- Until the first version carrying `updater` is released, users of older versions (such as `v4.5.11`) still upgrade through `install.sh` or by overwriting manually. Once on that version, later versions can self-update in the app.

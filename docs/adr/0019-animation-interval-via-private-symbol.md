@@ -1,11 +1,11 @@
-# 高刷屏动画间隔靠 Qt 私有符号调整，只在 Windows 上做
+# The animation interval on high-refresh displays is changed through a private Qt symbol, on Windows only
 
-Qt 的属性动画（平滑滚动、切页、对话框开合）统一由 `QUnifiedTimer` 驱动，间隔写死 16ms，高刷屏上所有动画都被锁在 60 FPS。Qt 没有公开接口改它，PySide6 也没绑定，只能用 ctypes 按 `Qt6Core.dll` 导出的 MSVC 修饰名调用 `QUnifiedTimer::setTimingInterval`。
+Qt's property animations (smooth scrolling, page switching, dialogs opening and closing) are all driven by `QUnifiedTimer`, whose interval is hard-coded to 16 ms, so every animation is locked to 60 FPS on a high-refresh display. Qt has no public interface to change it and PySide6 does not bind it, so the only way is to call `QUnifiedTimer::setTimingInterval` through ctypes using the MSVC-mangled name exported by `Qt6Core.dll`.
 
-启动时按主屏刷新率设一次（160Hz 取 6ms），不跟随窗口换屏。找不到符号（Qt 升级改名、DLL 不同）只记警告，保持默认 16ms，不影响功能。
+The interval is set once at startup from the primary screen's refresh rate (6 ms for 160 Hz) and does not follow the window to another screen. If the symbol is not found (renamed in a Qt upgrade, or a different DLL), a warning is logged and the default 16 ms stays; nothing else is affected.
 
-只做 Windows：修饰名按编译器不同，且滚动和对话框的配套优化（不透明滚动内容、整像素滚动）依赖 Windows 的光栅后备缓冲，macOS 和 Linux 都没验证过。
+This is Windows only. The mangled name differs per compiler, and the accompanying optimizations for scrolling and dialogs (opaque scroll content, whole-pixel scrolling) rely on Windows' raster backing store; neither macOS nor Linux has been verified.
 
-考虑过动画运行时把间隔压到 1ms、每跳立即重绘：帧率再高约 10 FPS，但要跟踪全部动画的启停，强制重绘还会画出排到一半的嵌套布局（设置组展开时标题跳动），放弃。代价是不确定进度条也按刷新率重绘，比 60 FPS 时多耗一些 CPU。
+We considered pushing the interval down to 1 ms while an animation runs and repainting immediately on every tick. That gains about 10 more FPS, but it means tracking the start and stop of every animation, and forced repaints draw nested layouts that are only half laid out (the title jumps when a settings group expands). We dropped it. The cost of the chosen approach is that indeterminate progress bars also repaint at the refresh rate and use somewhat more CPU than at 60 FPS.
 
-升级 PySide6 后若动画回到 60 FPS，先查日志里有没有这条警告。
+If animations return to 60 FPS after a PySide6 upgrade, first check the log for this warning.

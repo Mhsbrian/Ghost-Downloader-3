@@ -39,6 +39,9 @@ BASE_HEADERS = {
     "upgrade-insecure-requests": "1",
 }
 
+TUNNEL_USERNAME = "gd3"
+
+
 class CloseMode(Enum):
     ASK = "Ask"
     BACKGROUND = "Background"
@@ -286,6 +289,11 @@ class Config(QConfig):
     aria2RpcToken = ConfigItem("Aria2Rpc", "Token", "")
     aria2RpcEmulateFingerprint = ConfigItem("Aria2Rpc", "EmulateFingerprint", False, BoolValidator())
 
+    # Tunnel
+    isTunnelEnabled = ConfigItem("Tunnel", "Enabled", False, BoolValidator())
+    tunnelPort = RangeConfigItem("Tunnel", "Port", 14380, RangeValidator(1024, 65535))
+    tunnelPassword = ConfigItem("Tunnel", "Password", "")
+
     # 个性化
     if sys.platform == "win32":
         from app.platform.windows import isWin10
@@ -393,6 +401,10 @@ def toProxyUrl(url: str) -> str:
 
 
 def proxy(schemes: frozenset[str] | None = None) -> str | None:
+    if cfg.isTunnelEnabled.value:
+        # Every scheme list accepts socks5h, and the address is returned even while the Tunnel is down,
+        # so a connection fails instead of going out direct
+        return f"socks5h://{TUNNEL_USERNAME}:{cfg.tunnelPassword.value}@127.0.0.1:{cfg.tunnelPort.value}"
     if cfg.proxyServer.value == "Off":
         return None
     if cfg.proxyServer.value == "Auto":

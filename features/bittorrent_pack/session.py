@@ -40,6 +40,7 @@ ALERT_MASK = (
 DHT_STATE_FILE = "bt_dht_state.dat"
 
 PROXY_SCHEMES = frozenset({"socks5", "socks5h"})
+WEBTORRENT_SCHEMES = ("ws://", "wss://")
 
 ERROR_ALERTS = (
     lt.file_error_alert,
@@ -66,6 +67,8 @@ LIVE_SETTINGS = (
     cfg.isSpeedLimitEnabled,
     cfg.speedLimitation,
     cfg.proxyServer,
+    cfg.isTunnelEnabled,
+    cfg.tunnelPort,
 )
 
 ENCRYPTION_MODES = {
@@ -94,20 +97,30 @@ def buildProxySettings() -> dict:
     }
 
 
+def dropWebTorrentTrackers(trackers: list[str], tiers: list[int]) -> tuple[list[str], list[int]]:
+    # libtorrent reaches a WebTorrent tracker and its peers over WebSocket and WebRTC, which do not go
+    # through the proxy and ask a STUN server for this machine's public address
+    kept = [index for index, url in enumerate(trackers) if not url.startswith(WEBTORRENT_SCHEMES)]
+    return [trackers[index] for index in kept], [tiers[index] for index in kept if index < len(tiers)]
+
+
 def buildSettings() -> dict:
     port = bittorrentConfig.listenPort.value
+    # With the Tunnel on, the listen sockets (which also carry DHT and uTP) are bound to loopback so that
+    # they can reach nothing but the Tunnel, and the router is never asked to forward a port to this machine
+    isTunneled = cfg.isTunnelEnabled.value
     enableUtp = bittorrentConfig.enableUtp.value
     encPolicy, encLevel, preferRc4 = ENCRYPTION_MODES[bittorrentConfig.encryptionMode.value]
     return {
         "user_agent": f"GhostDownloader/{VERSION} libtorrent/{lt.__version__}",
-        "listen_interfaces": f"0.0.0.0:{port},[::]:{port}",
+        "listen_interfaces": f"127.0.0.1:{port}" if isTunneled else f"0.0.0.0:{port},[::]:{port}",
         "connections_limit": bittorrentConfig.maxConnections.value,
         # libtorrent high_performance_seed 预设值，默认 500 会把单个 peer 限制在约 2.7 MB/s
         "max_out_request_queue": 1500,
         "download_rate_limit": int(cfg.speedLimitation.value) if cfg.isSpeedLimitEnabled.value else 0,
         "upload_rate_limit": int(bittorrentConfig.maxUploadSpeed.value),
         "enable_dht": bittorrentConfig.enableDht.value,
-        "enable_lsd": bittorrentConfig.enableLsd.value,
+        "enable_lsd": bittorrentConfig.enableLsd.value and not isTunneled,
         "enable_incoming_utp": enableUtp,
         "enable_outgoing_utp": enableUtp,
         "in_enc_policy": encPolicy,
@@ -122,8 +135,8 @@ def buildSettings() -> dict:
         "active_limit": -1,
         "active_checking": -1,
         "mixed_mode_algorithm": lt.bandwidth_mixed_algo_t.prefer_tcp,
-        "enable_upnp": True,
-        "enable_natpmp": True,
+        "enable_upnp": not isTunneled,
+        "enable_natpmp": not isTunneled,
         "alert_mask": ALERT_MASK,
         **buildProxySettings(),
     }
@@ -300,6 +313,8 @@ class BTSession:
         params.save_path = str(tempDir)
         params.storage_mode = lt.storage_mode_t.storage_mode_sparse
         params.flags |= lt.torrent_flags.default_dont_download
+        if cfg.isTunnelEnabled.value:
+            params.trackers, params.tracker_tiers = dropWebTorrentTrackers(params.trackers, params.tracker_tiers)
 
         with self._hold():
             hashes = params.info_hashes if params.ti is None else params.ti.info_hashes()
@@ -478,6 +493,9 @@ class BTSession:
             ltParams.flags &= ~lt.torrent_flags.sequential_download
         if params.trackers:
             ltParams.trackers = list(params.trackers)
+        if cfg.isTunnelEnabled.value:
+            ltParams.trackers, ltParams.tracker_tiers = dropWebTorrentTrackers(
+                ltParams.trackers, ltParams.tracker_tiers)
 
         hashes = ltParams.ti.info_hashes() if ltParams.ti is not None else ltParams.info_hashes
         stale = None
@@ -640,6 +658,12 @@ class BTSession:
     def _onSettingsChanged(self, *_) -> None:
         if self._session is not None:
             self._session.apply_settings(buildSettings())
+            if cfg.isTunnelEnabled.value:
+                for torrent in self._session.get_torrents():
+                    trackers = torrent.trackers()
+                    urls, _ = dropWebTorrentTrackers([tracker["url"] for tracker in trackers], [])
+                    if len(urls) != len(trackers):
+                        torrent.replace_trackers([tracker for tracker in trackers if tracker["url"] in urls])
 
 
 btSession = BTSession()
