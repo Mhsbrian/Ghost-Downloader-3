@@ -66,6 +66,8 @@ LIVE_SETTINGS = (
     cfg.isSpeedLimitEnabled,
     cfg.speedLimitation,
     cfg.proxyServer,
+    cfg.isTunnelEnabled,
+    cfg.tunnelPort,
 )
 
 ENCRYPTION_MODES = {
@@ -96,18 +98,21 @@ def buildProxySettings() -> dict:
 
 def buildSettings() -> dict:
     port = bittorrentConfig.listenPort.value
+    # With the Tunnel on, the listen sockets (which also carry DHT and uTP) are bound to loopback so that
+    # they can reach nothing but the Tunnel, and the router is never asked to forward a port to this machine
+    isTunneled = cfg.isTunnelEnabled.value
     enableUtp = bittorrentConfig.enableUtp.value
     encPolicy, encLevel, preferRc4 = ENCRYPTION_MODES[bittorrentConfig.encryptionMode.value]
     return {
         "user_agent": f"GhostDownloader/{VERSION} libtorrent/{lt.__version__}",
-        "listen_interfaces": f"0.0.0.0:{port},[::]:{port}",
+        "listen_interfaces": f"127.0.0.1:{port}" if isTunneled else f"0.0.0.0:{port},[::]:{port}",
         "connections_limit": bittorrentConfig.maxConnections.value,
         # libtorrent high_performance_seed 预设值，默认 500 会把单个 peer 限制在约 2.7 MB/s
         "max_out_request_queue": 1500,
         "download_rate_limit": int(cfg.speedLimitation.value) if cfg.isSpeedLimitEnabled.value else 0,
         "upload_rate_limit": int(bittorrentConfig.maxUploadSpeed.value),
         "enable_dht": bittorrentConfig.enableDht.value,
-        "enable_lsd": bittorrentConfig.enableLsd.value,
+        "enable_lsd": bittorrentConfig.enableLsd.value and not isTunneled,
         "enable_incoming_utp": enableUtp,
         "enable_outgoing_utp": enableUtp,
         "in_enc_policy": encPolicy,
@@ -122,8 +127,8 @@ def buildSettings() -> dict:
         "active_limit": -1,
         "active_checking": -1,
         "mixed_mode_algorithm": lt.bandwidth_mixed_algo_t.prefer_tcp,
-        "enable_upnp": True,
-        "enable_natpmp": True,
+        "enable_upnp": not isTunneled,
+        "enable_natpmp": not isTunneled,
         "alert_mask": ALERT_MASK,
         **buildProxySettings(),
     }

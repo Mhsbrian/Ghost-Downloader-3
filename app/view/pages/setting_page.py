@@ -17,6 +17,8 @@ from app.config.cfg import NoticeStyle, canShowPopup, cfg
 from app.i18n import toLanguageText, toLocalizedError
 from app.models.task import toTaskError
 from app.services.port_listener import ListenStatus
+from app.services.tunnel import TunnelStatus
+from app.tunnel import profileFile, tunnelRuntime
 from app.config.constants import (
     AUTHOR, AUTHOR_URL, CHROME_WEBSTORE_URL, EDGE_ADDONS_URL,
     FEEDBACK_URL, FIREFOX_ADDONS_URL, VERSION, YEAR,
@@ -27,20 +29,22 @@ from app.view.components.setting_card_group import (
 )
 from app.view.components.setting_cards import (
     AssociationCard, ClipboardSettingCard, HeadersPresetSettingCard, IdentitySettingCard,
-    LineEditSettingCard, PercentSpinBoxSettingCard, ProxySettingCard, SpinBoxSettingCard,
-    addCardWidget,
+    LineEditSettingCard, PercentSpinBoxSettingCard, ProxySettingCard, RuntimeCard, SpinBoxSettingCard,
+    TunnelProfileCard, addCardWidget,
 )
 from app.view.components.editors import FolderPicker, addRecentFolder
 
 
 class SettingPage(QWidget):
 
-    def __init__(self, featureService, browserService, browserListener, aria2RpcListener, coroutineRunner, categoryService, taskService, updateService, parent=None):
+    def __init__(self, featureService, browserService, browserListener, aria2RpcListener, tunnel, runtimeStatusService, coroutineRunner, categoryService, taskService, updateService, parent=None):
         super().__init__(parent)
         self._featureService = featureService
         self._browserService = browserService
         self._browserListener = browserListener
         self._aria2RpcListener = aria2RpcListener
+        self._tunnel = tunnel
+        self._runtimeStatusService = runtimeStatusService
         self._coroutineRunner = coroutineRunner
         self._categoryService = categoryService
         self._taskService = taskService
@@ -55,6 +59,7 @@ class SettingPage(QWidget):
 
         self.generalGroup = CollapsibleSettingCardGroup(self.tr("下载设置"), "general", self.container)
         self.networkGroup = CollapsibleSettingCardGroup(self.tr("网络设置"), "network", self.container)
+        self.tunnelGroup = CollapsibleSettingCardGroup(self.tr("VPN"), "tunnel", self.container)
         self.browserGroup = CollapsibleSettingCardGroup(self.tr("浏览器扩展"), "browser", self.container)
         self.aria2RpcGroup = CollapsibleSettingCardGroup(self.tr("Aria2 RPC 兼容"), "aria2rpc", self.container)
         self.personalGroup = CollapsibleSettingCardGroup(self.tr("个性化"), "personalization", self.container)
@@ -71,6 +76,8 @@ class SettingPage(QWidget):
         self._bind()
         self._refreshBrowserStatus()
         self._refreshAria2Status()
+        self._refreshTunnelStatus()
+        self.tunnelRuntimeCard.refreshStatus()
 
     def addSettingGroup(self, group: CollapsibleSettingCardGroup) -> None:
         self.vBoxLayout.insertWidget(self.vBoxLayout.count() - 1, group)
@@ -143,6 +150,11 @@ class SettingPage(QWidget):
             self.clientProfileCard,
             HeadersPresetSettingCard(),
         ])
+
+        self.tunnelEnableCard = SwitchSettingCard(FluentIcon.VPN, self.tr("通过 VPN 下载"), "", cfg.isTunnelEnabled)
+        self.tunnelProfileCard = TunnelProfileCard()
+        self.tunnelRuntimeCard = RuntimeCard(self._runtimeStatusService, tunnelRuntime)
+        self.tunnelGroup.addSettingCards([self.tunnelEnableCard, self.tunnelProfileCard, self.tunnelRuntimeCard])
 
         self.browserEnableCard = SwitchSettingCard(
             FluentIcon.CONNECT, self.tr("启用浏览器扩展"),
@@ -394,6 +406,7 @@ class SettingPage(QWidget):
     def _initLayout(self) -> None:
         self.addSettingGroup(self.generalGroup)
         self.addSettingGroup(self.networkGroup)
+        self.addSettingGroup(self.tunnelGroup)
         self.addSettingGroup(self.browserGroup)
         self.addSettingGroup(self.aria2RpcGroup)
         self.addSettingGroup(self.personalGroup)
@@ -415,6 +428,10 @@ class SettingPage(QWidget):
         self._browserService.connectionChanged.connect(self._refreshBrowserStatus, owner=self)
         self._browserListener.stateChanged.connect(self._refreshBrowserStatus, owner=self)
         self._aria2RpcListener.stateChanged.connect(self._refreshAria2Status, owner=self)
+        self._tunnel.stateChanged.connect(self._refreshTunnelStatus, owner=self)
+        self._runtimeStatusService.statusChanged.connect(self._refreshTunnelStatus, owner=self)
+        self.tunnelProfileCard.profileChanged.connect(self._refreshTunnelStatus)
+        self.tunnelProfileCard.profileChanged.connect(self._tunnel.refresh)
         if sys.platform == "darwin":
             cfg.shouldShowDockIcon.valueChanged.connect(self.showDockSpeedCard.setEnabled)
         cfg.noticeStyle.valueChanged.connect(self._onNoticeStyleChanged)
@@ -505,6 +522,24 @@ class SettingPage(QWidget):
         else:
             text = self.tr("正在端口 {} 上监听").format(state.port)
         self.aria2EnableCard.setContent(text)
+
+    def _refreshTunnelStatus(self, *_) -> None:
+        state = self._tunnel.state
+        # Once on, the helper's own download would have to go through the Tunnel too, so the switch
+        # unlocks only after the helper is installed and a profile is imported
+        canEnable = bool(tunnelRuntime.path()) and profileFile() is not None
+        if state.status == TunnelStatus.STARTING:
+            text = self.tr("正在启动...")
+        elif state.status == TunnelStatus.FAILED:
+            text = self.tr("{0}。VPN 恢复前，下载不会绕过 VPN 进行").format(toLocalizedError(state.error))
+        elif state.status == TunnelStatus.RUNNING:
+            text = self.tr("已启用，所有下载都经由 VPN")
+        elif canEnable:
+            text = self.tr("只有 Ghost Downloader 的下载经由 VPN，无需管理员权限，也不改动系统网络设置")
+        else:
+            text = self.tr("先安装 sing-box 组件（约 31 MB）并导入配置文件，即可开启。无需管理员权限")
+        self.tunnelEnableCard.setContent(text)
+        self.tunnelEnableCard.setEnabled(cfg.isTunnelEnabled.value or canEnable)
 
     def _onExportExtensionClicked(self) -> None:
         from PySide6.QtCore import QFile, QIODevice

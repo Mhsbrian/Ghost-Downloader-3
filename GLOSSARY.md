@@ -370,6 +370,15 @@ The proxy server that download connections go through. Three modes: off, detect 
 The custom address the user last entered is saved separately and is still there after switching to another mode and back.
 _Avoid_: confusing it with Proxy Site
 
+**Tunnel**:
+The optional VPN connection that every download connection goes through while it is on. It runs inside the app, as a helper process the app owns, and affects no other program on the machine. While it is on but not running, connections fail; they never go out direct.
+With the Tunnel on, the Proxy setting is not used.
+_Avoid_: VPN (as a name in code), proxy, system VPN
+
+**Tunnel Profile**:
+The one WireGuard (`.conf`) or OpenVPN (`.ovpn`) file the user imported for the Tunnel. The app keeps its own copy in the Data Folder; the file the user picked is not touched again.
+_Avoid_: VPN config (as a name in code), tunnel settings
+
 **Headers Preset**:
 A reusable set of default HTTP request headers. The one currently selected is copied into a Task as its initial request headers when the Task is created; changing or deleting a preset does not affect existing Tasks.
 _Avoid_: default request headers, header template
